@@ -547,6 +547,7 @@ export type Database = {
       is_barber_for_salon: { Args: { salon_uuid: string }; Returns: boolean }
       is_salon_owner: { Args: { salon_uuid: string }; Returns: boolean }
       promote_self_to_barber: { Args: Record<PropertyKey, never>; Returns: void }
+      advance_queue: { Args: { p_salon_id: string; p_current_id: string }; Returns: void }
     }
     Enums: {
       appointment_status:

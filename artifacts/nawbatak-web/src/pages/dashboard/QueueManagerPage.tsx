@@ -37,7 +37,7 @@ export function QueueManagerPage() {
   const [tab, setTab] = useState<"active" | "history">("active");
 
   const fetchQueue = useCallback(async () => {
-    if (!salonId) return;
+    if (!salonId) { setLoading(false); return; }
     const today = new Date().toISOString().split("T")[0];
     const { data } = await supabase
       .from("queue_entries")
@@ -66,20 +66,10 @@ export function QueueManagerPage() {
     if (!current) return;
     setActionLoading("next");
 
-    await supabase.from("queue_entries").update({ status: "done", completed_at: new Date().toISOString() }).eq("id", current.id);
+    await supabase.rpc("advance_queue", { p_salon_id: salonId, p_current_id: current.id });
 
     const remaining = active.slice(1);
-    for (let i = 0; i < remaining.length; i++) {
-      const isNext = i === 0;
-      await supabase.from("queue_entries").update({
-        position: i + 1,
-        ...(isNext ? { status: "in_progress", called_at: new Date().toISOString() } : {}),
-      }).eq("id", remaining[i].id);
-    }
-
-    const next1 = remaining[0];
-    const next2 = remaining[1];
-    const toNotify = [next1, next2].filter(Boolean);
+    const toNotify = remaining.slice(0, 2).filter(Boolean);
     if (toNotify.length > 0) {
       try {
         await supabase.functions.invoke("send-whatsapp", {

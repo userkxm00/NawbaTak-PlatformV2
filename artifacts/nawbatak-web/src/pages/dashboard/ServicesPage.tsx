@@ -48,7 +48,7 @@ export function ServicesPage() {
   const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
 
   const fetchServices = useCallback(async () => {
-    if (!salonId) return;
+    if (!salonId) { setLoading(false); return; }
     const { data } = await supabase.from("services").select("*").eq("salon_id", salonId).order("created_at");
     setServices(data ?? []);
     setLoading(false);

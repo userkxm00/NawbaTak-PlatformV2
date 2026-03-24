@@ -33,7 +33,7 @@ export function AnalyticsPage() {
   const [peakHours, setPeakHours] = useState<HourData[]>([]);
 
   useEffect(() => {
-    if (!salonId) return;
+    if (!salonId) { setLoading(false); return; }
     (async () => {
       const thirtyDaysAgo = new Date();
       thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);

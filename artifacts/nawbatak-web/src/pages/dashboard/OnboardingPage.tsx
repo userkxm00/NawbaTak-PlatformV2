@@ -77,15 +77,15 @@ export function OnboardingPage() {
 
       if (salonErr || !salon) throw salonErr ?? new Error("لم يتم إنشاء الصالون");
 
-      if (barberForm.name_ar || barberForm.name) {
-        await supabase.from("barbers").insert({
-          name: barberForm.name || barberForm.name_ar,
-          name_ar: barberForm.name_ar || barberForm.name,
-          salon_id: salon.id,
-          profile_id: user.id,
-          is_active: true,
-        });
-      }
+      const barberName = barberForm.name || barberForm.name_ar || profileForm.full_name || "الحلاق";
+      const barberNameAr = barberForm.name_ar || barberForm.name || profileForm.full_name || "الحلاق";
+      await supabase.from("barbers").insert({
+        name: barberName,
+        name_ar: barberNameAr,
+        salon_id: salon.id,
+        profile_id: user.id,
+        is_active: true,
+      });
 
       if (profileForm.full_name || profileForm.phone) {
         await supabase.from("profiles").update({

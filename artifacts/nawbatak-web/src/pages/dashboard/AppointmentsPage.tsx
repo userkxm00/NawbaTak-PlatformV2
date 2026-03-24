@@ -51,7 +51,7 @@ export function AppointmentsPage() {
   const weekDays = getWeekDays(selectedDate);
 
   const fetchAppointments = useCallback(async () => {
-    if (!salonId) return;
+    if (!salonId) { setLoading(false); return; }
     const start = viewMode === "week"
       ? weekDays[0].toISOString()
       : new Date(selectedDate.setHours(0, 0, 0, 0)).toISOString();

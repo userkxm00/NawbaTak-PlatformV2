@@ -28,7 +28,7 @@ export function ReviewsPage() {
   const [openReply, setOpenReply] = useState<string | null>(null);
 
   const fetchReviews = useCallback(async () => {
-    if (!salonId) return;
+    if (!salonId) { setLoading(false); return; }
     const { data } = await supabase
       .from("reviews")
       .select("*, profiles!reviews_customer_id_fkey(full_name)")

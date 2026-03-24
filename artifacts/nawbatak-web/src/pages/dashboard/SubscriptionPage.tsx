@@ -47,7 +47,7 @@ export function SubscriptionPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!salonId) return;
+    if (!salonId) { setLoading(false); return; }
     supabase
       .from("subscriptions")
       .select("*")
