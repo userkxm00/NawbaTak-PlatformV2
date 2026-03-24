@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useTranslation } from "react-i18next";
-import { useLocation } from "wouter";
+import { useLocation, useSearch } from "wouter";
 import { supabase } from "../../lib/supabase";
 
 type Step = "phone" | "otp";
@@ -9,6 +9,8 @@ type Step = "phone" | "otp";
 export function CustomerLoginPage() {
   const { t } = useTranslation();
   const [, navigate] = useLocation();
+  const search = useSearch();
+  const returnTo = new URLSearchParams(search).get("returnTo");
   const [step, setStep] = useState<Step>("phone");
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
@@ -44,21 +46,25 @@ export function CustomerLoginPage() {
     });
     if (err) { setLoading(false); setError(err.message); return; }
     if (data.user) {
-      const { data: profile } = await supabase.from("profiles").select("role").eq("id", data.user.id).single();
-      const role = profile?.role ?? "customer";
-      if (role === "barber" || role === "admin") {
-        const { data: barberRec } = await supabase.from("barbers").select("id").eq("profile_id", data.user.id).single();
-        const { data: ownedSalon } = await supabase.from("salons").select("id").eq("owner_id", data.user.id).single();
-        if (!barberRec && !ownedSalon) {
-          navigate("/dashboard/onboarding");
-        } else {
-          navigate("/dashboard/home");
-        }
+      if (returnTo) {
+        navigate(returnTo);
       } else {
-        navigate("/app");
+        const { data: profile } = await supabase.from("profiles").select("role").eq("id", data.user.id).single();
+        const role = profile?.role ?? "customer";
+        if (role === "barber" || role === "admin") {
+          const { data: barberRec } = await supabase.from("barbers").select("id").eq("profile_id", data.user.id).single();
+          const { data: ownedSalon } = await supabase.from("salons").select("id").eq("owner_id", data.user.id).single();
+          if (!barberRec && !ownedSalon) {
+            navigate("/dashboard/onboarding");
+          } else {
+            navigate("/dashboard/home");
+          }
+        } else {
+          navigate("/app");
+        }
       }
     } else {
-      navigate("/app");
+      navigate(returnTo ?? "/app");
     }
     setLoading(false);
   };

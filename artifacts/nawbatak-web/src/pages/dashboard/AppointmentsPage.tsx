@@ -8,6 +8,7 @@ import type { Database } from "@workspace/types";
 type Appointment = Database["public"]["Tables"]["appointments"]["Row"] & {
   services?: { name_ar: string; price: number } | null;
   profiles?: { full_name: string | null; phone: string | null } | null;
+  barbers?: { profiles: { full_name: string | null } | null } | null;
 };
 
 type AppStatus = Database["public"]["Enums"]["appointment_status"];
@@ -60,7 +61,7 @@ export function AppointmentsPage() {
 
     const { data } = await supabase
       .from("appointments")
-      .select("*, services(name_ar, price), profiles!appointments_customer_id_fkey(full_name, phone)")
+      .select("*, services(name_ar, price), profiles!appointments_customer_id_fkey(full_name, phone), barbers(profiles(full_name))")
       .eq("salon_id", salonId)
       .gte("appointment_datetime", start)
       .lte("appointment_datetime", end)
@@ -207,6 +208,9 @@ export function AppointmentsPage() {
                     <div style={{ fontSize: "0.8rem", color: "var(--text-muted)" }}>
                       {(appt.services as { name_ar: string; price: number } | null)?.name_ar ?? "—"} ·{" "}
                       {(appt.services as { name_ar: string; price: number } | null)?.price ?? 0} د.ج
+                    </div>
+                    <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "2px" }}>
+                      ✂ {(appt.barbers as { profiles: { full_name: string | null } | null } | null)?.profiles?.full_name ?? "حلاق"}
                     </div>
                     <div style={{ fontSize: "0.75rem", color: "var(--text-muted)", marginTop: "2px" }}>
                       📱 {(appt.profiles as { full_name: string | null; phone: string | null } | null)?.phone ?? "—"}

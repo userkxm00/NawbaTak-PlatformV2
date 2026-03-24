@@ -87,11 +87,13 @@ export function OnboardingPage() {
         });
       }
 
-      await supabase.from("profiles").update({
-        full_name: profileForm.full_name || undefined,
-        phone: profileForm.phone || undefined,
-        role: "barber",
-      }).eq("id", user.id);
+      if (profileForm.full_name || profileForm.phone) {
+        await supabase.from("profiles").update({
+          full_name: profileForm.full_name || undefined,
+          phone: profileForm.phone || undefined,
+        }).eq("id", user.id);
+      }
+      await supabase.rpc("promote_self_to_barber");
 
       navigate("/dashboard/home");
     } catch (e) {

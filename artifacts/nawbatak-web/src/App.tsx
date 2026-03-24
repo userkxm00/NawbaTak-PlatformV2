@@ -121,12 +121,13 @@ function LandingPage() {
   }, [i18n.language]);
 
   const goToLogin = () => navigate("/login");
+  const goToBarberOnboarding = () => user ? navigate("/dashboard/onboarding") : navigate("/login?returnTo=/dashboard/onboarding");
 
   return (
     <>
       <Navbar onLoginClick={user ? () => navigate("/app") : goToLogin} />
       <main>
-        <Hero onLoginClick={user ? () => navigate("/app") : goToLogin} />
+        <Hero onLoginClick={user ? () => navigate("/app") : goToLogin} onBarberClick={goToBarberOnboarding} />
         <HowItWorks />
         <Features />
         <Stats />
@@ -190,7 +191,7 @@ function AnimatedRoutes() {
         </Route>
         <Route path="/dashboard/onboarding">
           <PageTransition>
-            <OnboardingPageWithProvider />
+            <ProtectedRoute><OnboardingPageWithProvider /></ProtectedRoute>
           </PageTransition>
         </Route>
         <Route path="/dashboard/home">

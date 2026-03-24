@@ -19,7 +19,7 @@ const wordVariants: Variants = {
   }),
 };
 
-export function Hero({ onLoginClick }: { onLoginClick: () => void }) {
+export function Hero({ onLoginClick, onBarberClick }: { onLoginClick: () => void; onBarberClick?: () => void }) {
   const { t, i18n } = useTranslation();
   const isRTL = i18n.language === "ar";
 
@@ -142,7 +142,7 @@ export function Hero({ onLoginClick }: { onLoginClick: () => void }) {
         >
           <button
             className="gold-btn"
-            onClick={onLoginClick}
+            onClick={onBarberClick ?? onLoginClick}
             style={{ padding: "14px 32px", fontSize: "1rem", borderRadius: "12px", fontWeight: 700 }}
           >
             ✂ {t("hero.ctaBarber")}

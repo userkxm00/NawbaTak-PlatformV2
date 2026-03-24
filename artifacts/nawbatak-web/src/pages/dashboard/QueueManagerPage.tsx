@@ -70,7 +70,11 @@ export function QueueManagerPage() {
 
     const remaining = active.slice(1);
     for (let i = 0; i < remaining.length; i++) {
-      await supabase.from("queue_entries").update({ position: i + 1 }).eq("id", remaining[i].id);
+      const isNext = i === 0;
+      await supabase.from("queue_entries").update({
+        position: i + 1,
+        ...(isNext ? { status: "in_progress", called_at: new Date().toISOString() } : {}),
+      }).eq("id", remaining[i].id);
     }
 
     const next1 = remaining[0];
