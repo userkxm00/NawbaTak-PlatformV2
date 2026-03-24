@@ -33,6 +33,12 @@ import { ReviewsPage } from "./pages/dashboard/ReviewsPage";
 import { SalonSettingsPage } from "./pages/dashboard/SalonSettingsPage";
 import { SubscriptionPage } from "./pages/dashboard/SubscriptionPage";
 import { OnboardingPageWithProvider } from "./pages/dashboard/OnboardingPage";
+import { AdminOverviewPage } from "./pages/admin/AdminOverviewPage";
+import { AdminSalonsPage } from "./pages/admin/AdminSalonsPage";
+import { AdminUsersPage } from "./pages/admin/AdminUsersPage";
+import { AdminSubscriptionsPage } from "./pages/admin/AdminSubscriptionsPage";
+import { AdminNotificationsPage } from "./pages/admin/AdminNotificationsPage";
+import { AdminSettingsPage } from "./pages/admin/AdminSettingsPage";
 
 function useIsMobile() {
   const [mobile, setMobile] = useState(window.innerWidth < 768);
@@ -100,6 +106,25 @@ function DashboardRoute({ children }: { children: React.ReactNode }) {
       {children}
     </DashboardProvider>
   );
+}
+
+function AdminRoute({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+  const [role, setRole] = useState<string | null>(null);
+  const [roleLoading, setRoleLoading] = useState(true);
+
+  useEffect(() => {
+    if (!user) { setRoleLoading(false); return; }
+    import("./lib/supabase").then(({ supabase }) => {
+      supabase.from("profiles").select("role").eq("id", user.id).single()
+        .then(({ data }) => { setRole(data?.role ?? null); setRoleLoading(false); });
+    });
+  }, [user]);
+
+  if (loading || roleLoading) return <Spinner />;
+  if (!user) return <Redirect to="/login" />;
+  if (role !== "admin") return <Redirect to="/" />;
+  return <>{children}</>;
 }
 
 function LandingPage() {
@@ -236,6 +261,39 @@ function AnimatedRoutes() {
         </Route>
         <Route path="/dashboard">
           <Redirect to="/dashboard/home" />
+        </Route>
+        <Route path="/admin/overview">
+          <PageTransition>
+            <AdminRoute><AdminOverviewPage /></AdminRoute>
+          </PageTransition>
+        </Route>
+        <Route path="/admin/salons">
+          <PageTransition>
+            <AdminRoute><AdminSalonsPage /></AdminRoute>
+          </PageTransition>
+        </Route>
+        <Route path="/admin/users">
+          <PageTransition>
+            <AdminRoute><AdminUsersPage /></AdminRoute>
+          </PageTransition>
+        </Route>
+        <Route path="/admin/subscriptions">
+          <PageTransition>
+            <AdminRoute><AdminSubscriptionsPage /></AdminRoute>
+          </PageTransition>
+        </Route>
+        <Route path="/admin/notifications">
+          <PageTransition>
+            <AdminRoute><AdminNotificationsPage /></AdminRoute>
+          </PageTransition>
+        </Route>
+        <Route path="/admin/settings">
+          <PageTransition>
+            <AdminRoute><AdminSettingsPage /></AdminRoute>
+          </PageTransition>
+        </Route>
+        <Route path="/admin">
+          <Redirect to="/admin/overview" />
         </Route>
         <Route>
           <Redirect to="/" />
