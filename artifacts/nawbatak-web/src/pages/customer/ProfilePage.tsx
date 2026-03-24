@@ -4,10 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation } from "wouter";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../contexts/AuthContext";
-import type { Database } from "@workspace/types";
 import { AppShell } from "../../components/customer/AppShell";
-
-type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 
 const LANG_OPTIONS = [
   { code: "ar", label: "العربية", dir: "rtl" },
@@ -20,23 +17,32 @@ export function ProfilePage() {
   const { user } = useAuth();
   const [, navigate] = useLocation();
   const [fullName, setFullName] = useState("");
+  const [phone, setPhone] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     if (!user) return;
-    supabase.from("profiles").select("*").eq("id", user.id).single().then(({ data }) => {
-      if (data) setFullName(data.full_name ?? "");
+    supabase.from("profiles").select("full_name, phone").eq("id", user.id).single().then(({ data }) => {
+      if (data) {
+        setFullName(data.full_name ?? "");
+        setPhone(data.phone ?? user.phone ?? "");
+      } else {
+        setPhone(user.phone ?? "");
+      }
     });
   }, [user]);
 
   const saveProfile = async () => {
     if (!user) return;
     setSaving(true);
-    await supabase.from("profiles").upsert({ id: user.id, full_name: fullName }, { onConflict: "id" });
+    await supabase.from("profiles").upsert(
+      { id: user.id, full_name: fullName, phone: phone || null },
+      { onConflict: "id" }
+    );
     setSaving(false);
     setSaved(true);
-    setTimeout(() => setSaved(false), 2000);
+    setTimeout(() => setSaved(false), 2500);
   };
 
   const logout = async () => {
@@ -68,7 +74,7 @@ export function ProfilePage() {
               {fullName ? fullName.charAt(0).toUpperCase() : "👤"}
             </div>
             <p style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>
-              {user?.phone ?? t("app.noPhone")}
+              {user?.phone ?? (phone || t("app.noPhone"))}
             </p>
           </div>
 
@@ -86,6 +92,25 @@ export function ProfilePage() {
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   placeholder={t("app.yourName")}
+                  style={{
+                    width: "100%", padding: "12px 14px",
+                    background: "rgba(255,255,255,0.06)", border: "1px solid var(--border-subtle)",
+                    borderRadius: "10px", color: "var(--text-primary)", fontSize: "1rem",
+                    outline: "none", boxSizing: "border-box", transition: "border-color 0.2s",
+                  }}
+                  onFocus={(e) => { e.target.style.borderColor = "var(--border-gold)"; }}
+                  onBlur={(e) => { e.target.style.borderColor = "var(--border-subtle)"; }}
+                />
+              </div>
+              <div>
+                <label style={{ display: "block", color: "var(--text-muted)", fontSize: "0.8rem", marginBottom: "6px" }}>
+                  {t("app.phoneNumber")}
+                </label>
+                <input
+                  type="tel"
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  placeholder="+213 5XX XXX XXX"
                   style={{
                     width: "100%", padding: "12px 14px",
                     background: "rgba(255,255,255,0.06)", border: "1px solid var(--border-subtle)",
@@ -123,7 +148,7 @@ export function ProfilePage() {
                   onClick={() => setLanguage(lang.code)}
                   style={{
                     display: "flex", alignItems: "center", justifyContent: "space-between",
-                    width: "100%", padding: "12px 12px",
+                    width: "100%", padding: "12px",
                     background: i18n.language === lang.code ? "rgba(201,152,42,0.1)" : "transparent",
                     border: "none", cursor: "pointer", borderRadius: "8px",
                     color: i18n.language === lang.code ? "var(--gold)" : "var(--text-primary)",

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Router, Switch, Route, Redirect, useLocation } from "wouter";
+import { AnimatePresence, motion } from "framer-motion";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { LoadingScreen } from "./components/LoadingScreen";
 import { Navbar } from "./components/Navbar";
@@ -33,22 +34,32 @@ function useIsMobile() {
   return mobile;
 }
 
+function PageTransition({ children }: { children: React.ReactNode }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -8 }}
+      transition={{ duration: 0.22, ease: "easeOut" }}
+      style={{ width: "100%" }}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
-  const [, navigate] = useLocation();
 
   if (loading) {
     return (
       <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg-dark)" }}>
-        <div style={{ textAlign: "center" }}>
-          <div style={{
-            width: 48, height: 48, borderRadius: "50%",
-            border: "3px solid rgba(201,152,42,0.3)",
-            borderTopColor: "var(--gold)",
-            animation: "spin 0.8s linear infinite",
-            margin: "0 auto",
-          }} />
-        </div>
+        <div style={{
+          width: 48, height: 48, borderRadius: "50%",
+          border: "3px solid rgba(201,152,42,0.3)",
+          borderTopColor: "var(--gold)",
+          animation: "spin 0.8s linear infinite",
+        }} />
       </div>
     );
   }
@@ -99,6 +110,61 @@ function LandingPage() {
   );
 }
 
+function AnimatedRoutes() {
+  const [location] = useLocation();
+
+  return (
+    <AnimatePresence mode="wait">
+      <Switch key={location} location={location}>
+        <Route path="/">
+          <PageTransition><LandingPage /></PageTransition>
+        </Route>
+        <Route path="/login">
+          <PageTransition><CustomerLoginPage /></PageTransition>
+        </Route>
+        <Route path="/app">
+          <PageTransition>
+            <ProtectedRoute><CustomerHomePage /></ProtectedRoute>
+          </PageTransition>
+        </Route>
+        <Route path="/app/salon/:slug">
+          <PageTransition>
+            <ProtectedRoute><SalonPage /></ProtectedRoute>
+          </PageTransition>
+        </Route>
+        <Route path="/app/book/:salonId">
+          <PageTransition>
+            <ProtectedRoute><BookingPage /></ProtectedRoute>
+          </PageTransition>
+        </Route>
+        <Route path="/app/queue/:entryId">
+          <PageTransition>
+            <ProtectedRoute><QueueTrackerPage /></ProtectedRoute>
+          </PageTransition>
+        </Route>
+        <Route path="/app/bookings">
+          <PageTransition>
+            <ProtectedRoute><BookingsPage /></ProtectedRoute>
+          </PageTransition>
+        </Route>
+        <Route path="/app/notifications">
+          <PageTransition>
+            <ProtectedRoute><NotificationsPage /></ProtectedRoute>
+          </PageTransition>
+        </Route>
+        <Route path="/app/profile">
+          <PageTransition>
+            <ProtectedRoute><ProfilePage /></ProtectedRoute>
+          </PageTransition>
+        </Route>
+        <Route>
+          <Redirect to="/" />
+        </Route>
+      </Switch>
+    </AnimatePresence>
+  );
+}
+
 function AppRoutes() {
   const [loaded, setLoaded] = useState(false);
 
@@ -107,40 +173,7 @@ function AppRoutes() {
       <div className="grain-overlay" />
       <LoadingScreen onComplete={() => setLoaded(true)} />
       <div style={{ opacity: loaded ? 1 : 0, transition: "opacity 0.4s ease" }}>
-        <Switch>
-          <Route path="/" component={LandingPage} />
-          <Route path="/login" component={CustomerLoginPage} />
-          <Route path="/app">
-            <ProtectedRoute><CustomerHomePage /></ProtectedRoute>
-          </Route>
-          <Route path="/app/salon/:slug">
-            {(params) => (
-              <ProtectedRoute><SalonPage /></ProtectedRoute>
-            )}
-          </Route>
-          <Route path="/app/book/:salonId">
-            {(params) => (
-              <ProtectedRoute><BookingPage /></ProtectedRoute>
-            )}
-          </Route>
-          <Route path="/app/queue/:entryId">
-            {(params) => (
-              <ProtectedRoute><QueueTrackerPage /></ProtectedRoute>
-            )}
-          </Route>
-          <Route path="/app/bookings">
-            <ProtectedRoute><BookingsPage /></ProtectedRoute>
-          </Route>
-          <Route path="/app/notifications">
-            <ProtectedRoute><NotificationsPage /></ProtectedRoute>
-          </Route>
-          <Route path="/app/profile">
-            <ProtectedRoute><ProfilePage /></ProtectedRoute>
-          </Route>
-          <Route>
-            <Redirect to="/" />
-          </Route>
-        </Switch>
+        <AnimatedRoutes />
       </div>
     </>
   );

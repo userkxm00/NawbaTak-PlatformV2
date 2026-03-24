@@ -13,7 +13,7 @@ type Barber = Database["public"]["Tables"]["barbers"]["Row"];
 type Salon = Database["public"]["Tables"]["salons"]["Row"];
 
 type BookingType = "queue" | "appointment";
-type Step = "type" | "service" | "barber" | "datetime" | "confirm";
+type Step = "type" | "service" | "barber" | "datetime" | "confirm" | "success";
 
 const STEPS: Step[] = ["type", "service", "barber", "datetime", "confirm"];
 
@@ -36,6 +36,8 @@ export function BookingPage() {
   const [selectedBarber, setSelectedBarber] = useState<Barber | null>(null);
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().slice(0, 10));
   const [selectedTime, setSelectedTime] = useState("10:00");
+  const [confirmedQueueId, setConfirmedQueueId] = useState<string | null>(null);
+  const [confirmedPosition, setConfirmedPosition] = useState(0);
 
   useEffect(() => {
     if (!salonId) return;
@@ -51,15 +53,15 @@ export function BookingPage() {
     });
   }, [salonId]);
 
-  const stepIndex = STEPS.indexOf(step);
+  const stepIndex = STEPS.indexOf(step === "success" ? "confirm" : step);
   const progress = ((stepIndex + 1) / STEPS.length) * 100;
 
   const next = () => {
-    const i = STEPS.indexOf(step);
+    const i = STEPS.indexOf(step as Exclude<Step, "success">);
     if (i < STEPS.length - 1) setStep(STEPS[i + 1]);
   };
   const back = () => {
-    const i = STEPS.indexOf(step);
+    const i = STEPS.indexOf(step as Exclude<Step, "success">);
     if (i > 0) setStep(STEPS[i - 1]);
   };
 
@@ -90,24 +92,26 @@ export function BookingPage() {
           queue_date: today,
           status: "waiting" as const,
         }).select().single();
-        if (qErr) throw qErr;
-        navigate(`/app/queue/${data.id}`);
+        if (qErr) throw new Error(qErr.message);
+        setConfirmedQueueId(data.id);
+        setConfirmedPosition(nextPos);
+        setStep("success");
       } else {
         const appointmentDatetime = `${selectedDate}T${selectedTime}:00`;
-        const { data, error: aErr } = await supabase.from("appointments").insert({
+        const { error: aErr } = await supabase.from("appointments").insert({
           salon_id: salon.id,
           customer_id: user.id,
           barber_id: selectedBarber?.id ?? null,
           service_id: selectedService?.id ?? null,
           appointment_datetime: appointmentDatetime,
-          status: "pending",
+          status: "pending" as const,
           duration_minutes: selectedService?.duration_minutes ?? 30,
         }).select().single();
-        if (aErr) throw aErr;
-        navigate(`/app/bookings`);
+        if (aErr) throw new Error(aErr.message);
+        setStep("success");
       }
-    } catch (e: any) {
-      setError(e.message ?? "Something went wrong");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong");
       setSubmitting(false);
     }
   };
@@ -128,6 +132,35 @@ export function BookingPage() {
       <AppShell showBack title={t("app.booking")}>
         <div style={{ padding: "20px 16px", display: "flex", flexDirection: "column", gap: "12px" }}>
           {Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} height="60px" />)}
+        </div>
+      </AppShell>
+    );
+  }
+
+  if (step === "success") {
+    return (
+      <AppShell title={bookingType === "queue" ? t("app.yourTicket") : t("app.bookingConfirmed")}>
+        <div style={{ padding: "40px 24px", maxWidth: "480px", margin: "0 auto", textAlign: "center" }}>
+          {bookingType === "queue" ? (
+            <QueueTicket
+              position={confirmedPosition}
+              salonName={salon?.name ?? ""}
+              serviceName={selectedService ? getServiceName(selectedService) : null}
+              barberName={selectedBarber ? getBarberName(selectedBarber) : null}
+              onTrack={() => navigate(`/app/queue/${confirmedQueueId}`)}
+              t={t}
+            />
+          ) : (
+            <AppointmentSuccess
+              salonName={salon?.name ?? ""}
+              date={selectedDate}
+              time={selectedTime}
+              serviceName={selectedService ? getServiceName(selectedService) : null}
+              price={selectedService?.price ?? null}
+              onViewBookings={() => navigate("/app/bookings")}
+              t={t}
+            />
+          )}
         </div>
       </AppShell>
     );
@@ -180,7 +213,7 @@ export function BookingPage() {
               <h2 style={sH}>{t("app.chooseService")}</h2>
               {services.length === 0 ? (
                 <div style={{ textAlign: "center", padding: "40px", color: "var(--text-muted)" }}>
-                  <p>No services available</p>
+                  <p>{t("app.noServices")}</p>
                   <button onClick={next} className="gold-btn" style={{ marginTop: "16px", padding: "12px 24px", borderRadius: "10px", fontWeight: 700 }}>
                     {t("app.continue")}
                   </button>
@@ -359,5 +392,146 @@ function ConfirmRow({ label, value }: { label: string; value: string }) {
       <span style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>{label}</span>
       <span style={{ color: "var(--text-primary)", fontWeight: 600, fontSize: "0.9rem" }}>{value}</span>
     </div>
+  );
+}
+
+function QueueTicket({
+  position, salonName, serviceName, barberName, onTrack, t,
+}: {
+  position: number;
+  salonName: string;
+  serviceName: string | null;
+  barberName: string | null;
+  onTrack: () => void;
+  t: (key: string) => string;
+}) {
+  return (
+    <>
+      <motion.div
+        initial={{ scale: 0.5, opacity: 0, rotate: -5 }}
+        animate={{ scale: 1, opacity: 1, rotate: 0 }}
+        transition={{ type: "spring", stiffness: 300, damping: 20 }}
+        style={{ marginBottom: "32px" }}
+      >
+        <div style={{
+          background: "linear-gradient(145deg, rgba(201,152,42,0.15), rgba(240,192,96,0.08))",
+          border: "2px solid var(--border-gold)",
+          borderRadius: "20px", padding: "32px 24px",
+          boxShadow: "0 0 40px rgba(201,152,42,0.15)",
+          position: "relative", overflow: "hidden",
+        }}>
+          <div style={{
+            position: "absolute", top: 0, left: 0, right: 0, height: "4px",
+            background: "linear-gradient(90deg, #F0C060, #C9982A, #F0C060)",
+          }} />
+          <div style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--text-muted)", letterSpacing: "0.2em", textTransform: "uppercase", marginBottom: "16px" }}>
+            NawbaTak — {salonName}
+          </div>
+          <motion.div
+            initial={{ scale: 0 }}
+            animate={{ scale: 1 }}
+            transition={{ delay: 0.3, type: "spring", stiffness: 400 }}
+            style={{ fontSize: "5rem", fontWeight: 900, color: "var(--gold)", lineHeight: 1, marginBottom: "8px" }}
+          >#{position}</motion.div>
+          <div style={{ fontSize: "0.85rem", color: "var(--text-muted)", marginBottom: "20px" }}>{t("app.yourQueueNumber")}</div>
+          {(serviceName || barberName) && (
+            <div style={{ borderTop: "1px dashed rgba(255,255,255,0.1)", paddingTop: "16px", display: "flex", flexDirection: "column", gap: "6px" }}>
+              {serviceName && <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>✂️ {serviceName}</div>}
+              {barberName && <div style={{ fontSize: "0.85rem", color: "var(--text-secondary)" }}>👤 {barberName}</div>}
+            </div>
+          )}
+          <div style={{
+            position: "absolute", bottom: 0, left: 0, right: 0, height: "4px",
+            background: "linear-gradient(90deg, #C9982A, #F0C060, #C9982A)",
+          }} />
+        </div>
+      </motion.div>
+      <motion.p
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.4 }}
+        style={{ color: "var(--text-muted)", fontSize: "0.9rem", marginBottom: "24px" }}
+      >
+        {t("app.trackQueueMessage")}
+      </motion.p>
+      <motion.button
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.5 }}
+        onClick={onTrack}
+        className="gold-btn"
+        style={{ width: "100%", padding: "16px", borderRadius: "14px", fontWeight: 700, fontSize: "1rem" }}
+      >
+        {t("app.trackMyQueue")}
+      </motion.button>
+    </>
+  );
+}
+
+function AppointmentSuccess({
+  salonName, date, time, serviceName, price, onViewBookings, t,
+}: {
+  salonName: string;
+  date: string;
+  time: string;
+  serviceName: string | null;
+  price: number | null;
+  onViewBookings: () => void;
+  t: (key: string) => string;
+}) {
+  return (
+    <>
+      <motion.div
+        initial={{ scale: 0 }}
+        animate={{ scale: 1 }}
+        transition={{ type: "spring", stiffness: 300, damping: 20 }}
+        style={{
+          width: "96px", height: "96px", borderRadius: "50%",
+          background: "linear-gradient(135deg, rgba(74,222,128,0.2), rgba(74,222,128,0.08))",
+          border: "2px solid rgba(74,222,128,0.5)",
+          display: "flex", alignItems: "center", justifyContent: "center",
+          fontSize: "3rem", margin: "0 auto 24px",
+          boxShadow: "0 0 40px rgba(74,222,128,0.15)",
+        }}
+      >✅</motion.div>
+      <motion.h2
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.2 }}
+        style={{ fontSize: "1.4rem", fontWeight: 800, color: "#4ade80", marginBottom: "8px" }}
+      >
+        {t("app.bookingConfirmed")}
+      </motion.h2>
+      <motion.p
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ delay: 0.3 }}
+        style={{ color: "var(--text-muted)", marginBottom: "28px" }}
+      >
+        {salonName}
+      </motion.p>
+      <motion.div
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.35 }}
+        className="glass-card"
+        style={{ padding: "20px", marginBottom: "24px", display: "flex", flexDirection: "column", gap: "12px", textAlign: "start" }}
+      >
+        <ConfirmRow label="📅" value={date} />
+        <ConfirmRow label="🕐" value={time} />
+        {serviceName && <ConfirmRow label="✂️" value={serviceName} />}
+        {price !== null && <ConfirmRow label="💰" value={`${price} DZD`} />}
+      </motion.div>
+      <motion.button
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.45 }}
+        onClick={onViewBookings}
+        className="gold-btn"
+        style={{ width: "100%", padding: "16px", borderRadius: "14px", fontWeight: 700, fontSize: "1rem" }}
+      >
+        {t("app.viewMyBookings")}
+      </motion.button>
+    </>
   );
 }

@@ -7,7 +7,8 @@ import type { Database } from "@workspace/types";
 import { AppShell } from "../../components/customer/AppShell";
 import { SalonCardSkeleton } from "../../components/customer/Skeleton";
 
-type Salon = Database["public"]["Tables"]["salons"]["Row"] & { queueCount?: number };
+type SalonRow = Database["public"]["Tables"]["salons"]["Row"];
+type Salon = SalonRow & { queueCount: number };
 
 const WILAYAS = ["الجزائر", "وهران", "قسنطينة", "عنابة", "سطيف", "باتنة"];
 
@@ -26,10 +27,32 @@ export function CustomerHomePage() {
       .eq("is_active", true)
       .order("rating", { ascending: false })
       .limit(30);
-    if (search) q = q.ilike("name", `%${search}%`);
+    if (search) q = q.or(`name.ilike.%${search}%,name_ar.ilike.%${search}%,city.ilike.%${search}%`);
     if (wilaya) q = q.eq("wilaya", wilaya);
     const { data } = await q;
-    setSalons(data ?? []);
+    const rows: SalonRow[] = data ?? [];
+
+    if (rows.length === 0) {
+      setSalons([]);
+      setLoading(false);
+      return;
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+    const salonIds = rows.map((s) => s.id);
+    const { data: queueData } = await supabase
+      .from("queue_entries")
+      .select("salon_id")
+      .in("salon_id", salonIds)
+      .eq("queue_date", today)
+      .in("status", ["waiting", "in_progress"]);
+
+    const countMap: Record<string, number> = {};
+    for (const entry of queueData ?? []) {
+      countMap[entry.salon_id] = (countMap[entry.salon_id] ?? 0) + 1;
+    }
+
+    setSalons(rows.map((s) => ({ ...s, queueCount: countMap[s.id] ?? 0 })));
     setLoading(false);
   }, [search, wilaya]);
 
@@ -143,6 +166,24 @@ function SalonCard({ salon, name }: { salon: Salon; name: string }) {
             <span style={{ color: "var(--gold)", fontSize: "0.75rem" }}>★</span>
             <span style={{ color: "white", fontSize: "0.75rem", fontWeight: 600 }}>{salon.rating.toFixed(1)}</span>
           </div>
+          {salon.queueCount > 0 && (
+            <motion.div
+              initial={{ scale: 0 }}
+              animate={{ scale: 1 }}
+              style={{
+                position: "absolute", top: "10px", left: "10px",
+                background: "rgba(240,192,96,0.15)", backdropFilter: "blur(8px)",
+                border: "1px solid rgba(240,192,96,0.5)",
+                borderRadius: "20px", padding: "4px 10px",
+                display: "flex", alignItems: "center", gap: "4px",
+              }}
+            >
+              <div style={{ width: "6px", height: "6px", borderRadius: "50%", background: "#F0C060", animation: "pulse 2s infinite" }} />
+              <span style={{ color: "#F0C060", fontSize: "0.72rem", fontWeight: 700 }}>
+                {salon.queueCount} {t("app.inQueue")}
+              </span>
+            </motion.div>
+          )}
         </div>
         <div style={{ padding: "14px 16px" }}>
           <h3 style={{ fontWeight: 700, color: "var(--text-primary)", fontSize: "1rem", marginBottom: "4px" }}>
@@ -152,9 +193,7 @@ function SalonCard({ salon, name }: { salon: Salon; name: string }) {
             📍 {salon.city ?? salon.wilaya ?? t("app.locationUnknown")}
           </p>
           <div style={{ display: "flex", gap: "6px", alignItems: "center" }}>
-            <div style={{
-              display: "flex", gap: "1px",
-            }}>
+            <div style={{ display: "flex", gap: "1px" }}>
               {Array.from({ length: 5 }).map((_, i) => (
                 <span key={i} style={{ color: i < stars ? "var(--gold)" : "rgba(255,255,255,0.2)", fontSize: "0.7rem" }}>★</span>
               ))}

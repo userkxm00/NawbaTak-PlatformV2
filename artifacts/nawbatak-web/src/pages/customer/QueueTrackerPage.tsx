@@ -6,7 +6,10 @@ import { supabase } from "../../lib/supabase";
 import type { Database } from "@workspace/types";
 import { AppShell } from "../../components/customer/AppShell";
 
-type QueueEntry = Database["public"]["Tables"]["queue_entries"]["Row"];
+type QueueEntryRow = Database["public"]["Tables"]["queue_entries"]["Row"];
+type QueueEntryWithSalon = QueueEntryRow & {
+  salons: { name: string; name_ar: string | null } | null;
+};
 
 const STATUS_COLORS: Record<string, string> = {
   waiting: "#F0C060",
@@ -26,15 +29,14 @@ const STATUS_ICONS: Record<string, string> = {
 
 export function QueueTrackerPage() {
   const { entryId } = useParams<{ entryId: string }>();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [, navigate] = useLocation();
-  const [entry, setEntry] = useState<QueueEntry | null>(null);
-  const [salonName, setSalonName] = useState("");
+  const [entry, setEntry] = useState<QueueEntryWithSalon | null>(null);
   const [aheadCount, setAheadCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
 
-  const fetchAheadCount = async (e: QueueEntry) => {
+  const fetchAheadCount = async (e: QueueEntryRow) => {
     const { count } = await supabase
       .from("queue_entries")
       .select("id", { count: "exact" })
@@ -55,28 +57,32 @@ export function QueueTrackerPage() {
         .eq("id", entryId)
         .single();
       if (!data) { setLoading(false); return; }
-      const d = data as QueueEntry & { salons?: { name: string; name_ar?: string } };
-      setEntry(d);
-      setSalonName((d as any).salons?.name_ar ?? (d as any).salons?.name ?? "");
-      await fetchAheadCount(d);
+      const typed = data as QueueEntryWithSalon;
+      setEntry(typed);
+      await fetchAheadCount(typed);
       setLoading(false);
+
+      channelRef.current = supabase
+        .channel(`salon_queue:${typed.salon_id}`)
+        .on("postgres_changes", {
+          event: "UPDATE",
+          schema: "public",
+          table: "queue_entries",
+          filter: `salon_id=eq.${typed.salon_id}`,
+        }, async (payload) => {
+          const changed = payload.new as QueueEntryRow;
+          if (changed.id === typed.id) {
+            setEntry((prev) => prev ? { ...prev, ...changed } : prev);
+          }
+          setEntry((prev) => {
+            if (prev && prev.status === "waiting") fetchAheadCount(prev);
+            return prev;
+          });
+        })
+        .subscribe();
     };
 
     loadEntry();
-
-    channelRef.current = supabase
-      .channel(`queue_entry:${entryId}`)
-      .on("postgres_changes", {
-        event: "UPDATE",
-        schema: "public",
-        table: "queue_entries",
-        filter: `id=eq.${entryId}`,
-      }, async (payload) => {
-        const updated = payload.new as QueueEntry;
-        setEntry(updated);
-        if (updated.status === "waiting") await fetchAheadCount(updated);
-      })
-      .subscribe();
 
     return () => {
       if (channelRef.current) supabase.removeChannel(channelRef.current);
@@ -89,9 +95,13 @@ export function QueueTrackerPage() {
     navigate("/app/bookings");
   };
 
+  const salonName = i18n.language === "ar" && entry?.salons?.name_ar
+    ? entry.salons.name_ar
+    : (entry?.salons?.name ?? "");
+
   if (loading) {
     return (
-      <AppShell showBack title={t("app.queueTracker")}>
+      <AppShell showBack title="">
         <div style={{ padding: "60px 16px", textAlign: "center" }}>
           <div style={{ width: "80px", height: "80px", margin: "0 auto", borderRadius: "50%", background: "rgba(201,152,42,0.15)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: "2rem" }}>✂️</div>
         </div>
@@ -113,8 +123,7 @@ export function QueueTrackerPage() {
   const statusIcon = STATUS_ICONS[entry.status] ?? "⏳";
   const isActive = entry.status === "waiting" || entry.status === "in_progress";
   const total = Math.max(aheadCount + 1, 1);
-  const done = Math.max(total - aheadCount, 0);
-  const pct = done / total;
+  const donePct = Math.max(total - aheadCount, 0) / total;
 
   return (
     <AppShell showBack title={salonName || t("app.queueTracker")}>
@@ -136,7 +145,7 @@ export function QueueTrackerPage() {
                 strokeDasharray={`${2 * Math.PI * 68}`}
                 transform="rotate(-90 80 80)"
                 initial={false}
-                animate={{ strokeDashoffset: (2 * Math.PI * 68) * (1 - pct) }}
+                animate={{ strokeDashoffset: (2 * Math.PI * 68) * (1 - donePct) }}
                 transition={{ duration: 1, ease: "easeOut" }}
                 style={{ filter: `drop-shadow(0 0 8px ${statusColor}66)` }}
               />
@@ -156,24 +165,37 @@ export function QueueTrackerPage() {
             </div>
           </div>
 
-          <motion.h2
-            key={entry.status}
-            initial={{ y: 5, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            style={{ fontSize: "1.3rem", fontWeight: 800, color: statusColor, marginBottom: "8px" }}
-          >
-            {t(`app.status_${entry.status}`)}
-          </motion.h2>
+          <AnimatePresence mode="wait">
+            <motion.h2
+              key={entry.status}
+              initial={{ y: 5, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: -5, opacity: 0 }}
+              style={{ fontSize: "1.3rem", fontWeight: 800, color: statusColor, marginBottom: "8px" }}
+            >
+              {t(`app.status_${entry.status}`)}
+            </motion.h2>
+          </AnimatePresence>
           <p style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>{salonName}</p>
         </motion.div>
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "24px" }}>
           <div className="glass-card" style={{ padding: "16px", textAlign: "center" }}>
-            <div style={{ fontSize: "1.5rem", fontWeight: 800, color: "var(--gold)" }}>{aheadCount}</div>
+            <motion.div
+              key={aheadCount}
+              initial={{ scale: 1.2, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              style={{ fontSize: "1.5rem", fontWeight: 800, color: "var(--gold)" }}
+            >{aheadCount}</motion.div>
             <div style={{ color: "var(--text-muted)", fontSize: "0.75rem" }}>{t("app.aheadOfYou")}</div>
           </div>
           <div className="glass-card" style={{ padding: "16px", textAlign: "center" }}>
-            <div style={{ fontSize: "1.5rem", fontWeight: 800, color: "var(--gold)" }}>~{aheadCount * 20}</div>
+            <motion.div
+              key={aheadCount}
+              initial={{ scale: 1.2, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              style={{ fontSize: "1.5rem", fontWeight: 800, color: "var(--gold)" }}
+            >~{aheadCount * 20}</motion.div>
             <div style={{ color: "var(--text-muted)", fontSize: "0.75rem" }}>{t("app.waitMinutes")}</div>
           </div>
         </div>
@@ -196,7 +218,11 @@ export function QueueTrackerPage() {
             className="glass-card"
             style={{ padding: "20px", marginBottom: "16px", borderColor: "#4ade80", background: "rgba(74,222,128,0.08)", textAlign: "center" }}
           >
-            <div style={{ fontSize: "2rem", marginBottom: "8px" }}>📢</div>
+            <motion.div
+              animate={{ rotate: [0, -10, 10, -10, 10, 0] }}
+              transition={{ repeat: Infinity, duration: 1.5, repeatDelay: 2 }}
+              style={{ fontSize: "2rem", marginBottom: "8px" }}
+            >📢</motion.div>
             <p style={{ color: "#4ade80", fontWeight: 700 }}>{t("app.youreBeingCalled")}</p>
           </motion.div>
         )}
@@ -214,7 +240,7 @@ export function QueueTrackerPage() {
           </button>
         )}
 
-        {(entry.status === "done" || entry.status === "cancelled") && (
+        {(entry.status === "done" || entry.status === "cancelled" || entry.status === "no_show") && (
           <button
             onClick={() => navigate("/app")}
             className="gold-btn"
