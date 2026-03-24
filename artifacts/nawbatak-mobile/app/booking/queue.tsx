@@ -58,8 +58,12 @@ export default function QueueBookingScreen() {
     setSubmitting(true);
 
     const today = new Date().toISOString().slice(0, 10);
-    const { data: existing } = await supabase.from("queue_entries").select("id, position").eq("salon_id", salonId).in("status", ["waiting", "in_progress"] as const).eq("queue_date", today).order("position", { ascending: false }).limit(1);
-    const nextPos = ((existing?.[0] as { position: number } | undefined)?.position ?? 0) + 1;
+    const { count: totalToday } = await supabase
+      .from("queue_entries")
+      .select("*", { count: "exact", head: true })
+      .eq("salon_id", salonId)
+      .eq("queue_date", today);
+    const nextPos = (totalToday ?? 0) + 1;
 
     const { data: entry, error } = await supabase.from("queue_entries").insert({
       salon_id: salonId,
