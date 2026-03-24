@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { supabase } from "../../lib/supabase";
 import { AdminShell } from "../../components/admin/AdminShell";
+import { callAdminApi } from "../../lib/adminApi";
 
 type Plan = "basic" | "pro" | "premium";
 type Cycle = "monthly" | "yearly";
@@ -30,13 +30,14 @@ export function AdminSettingsPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    supabase.from("platform_settings").select("value").eq("key", "pricing_config").single()
-      .then(({ data }) => {
-        if (data?.value && typeof data.value === "object" && !Array.isArray(data.value)) {
-          setPricing(data.value as unknown as PricingConfig);
+    callAdminApi<PricingConfig | null>("settings/get")
+      .then(data => {
+        if (data && typeof data === "object" && !Array.isArray(data)) {
+          setPricing(data as PricingConfig);
         }
         setLoading(false);
-      });
+      })
+      .catch(() => setLoading(false));
   }, []);
 
   const updatePrice = (plan: Plan, cycle: Cycle, value: string) => {
@@ -48,13 +49,12 @@ export function AdminSettingsPage() {
   const handleSave = async () => {
     setSaving(true);
     setError(null);
-    const { error: upsertErr } = await supabase.from("platform_settings").upsert({
-      key: "pricing_config",
-      value: pricing as unknown as import("@workspace/types").Json,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: "key" });
-    if (upsertErr) setError(upsertErr.message);
-    else setSaved(true);
+    try {
+      await callAdminApi("settings/update", { value: pricing });
+      setSaved(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "فشل الحفظ");
+    }
     setSaving(false);
   };
 

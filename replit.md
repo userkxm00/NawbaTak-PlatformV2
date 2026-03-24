@@ -21,6 +21,8 @@ NawbaTak is a premium SaaS platform for smart barbershop queue & appointment man
 - **Tables**: profiles, salons, barbers, services, queue_entries, appointments, reviews, notifications, subscriptions, platform_settings
 - **Realtime tables**: queue_entries, appointments, notifications
 - **RLS**: Enabled on all tables
+- **Edge Functions**: `admin-api` (deployed) — all admin data operations via service-role key
+- **Platform settings key**: `pricing` (not `pricing_config`)
 
 ## Environment Variables Required
 

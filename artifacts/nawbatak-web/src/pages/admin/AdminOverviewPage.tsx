@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
-import { supabase } from "../../lib/supabase";
 import { AdminShell } from "../../components/admin/AdminShell";
+import { callAdminApi } from "../../lib/adminApi";
 
 interface Stats {
   totalSalons: number;
@@ -40,45 +40,9 @@ export function AdminOverviewPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    const fetchStats = async () => {
-      const today = new Date().toISOString().split("T")[0];
-      const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString();
-
-      const [
-        { count: totalSalons },
-        { count: activeSalons },
-        { count: totalUsers },
-        { count: totalBarbers },
-        { count: totalBookings },
-        { count: totalQueueToday },
-        { count: activeSubscriptions },
-        { data: revData },
-      ] = await Promise.all([
-        supabase.from("salons").select("id", { count: "exact", head: true }),
-        supabase.from("salons").select("id", { count: "exact", head: true }).eq("is_active", true),
-        supabase.from("profiles").select("id", { count: "exact", head: true }),
-        supabase.from("profiles").select("id", { count: "exact", head: true }).eq("role", "barber"),
-        supabase.from("appointments").select("id", { count: "exact", head: true }),
-        supabase.from("queue_entries").select("id", { count: "exact", head: true }).eq("queue_date", today),
-        supabase.from("subscriptions").select("id", { count: "exact", head: true }).eq("status", "active"),
-        supabase.from("subscriptions").select("price_dzd").eq("status", "active").gte("started_at", monthStart),
-      ]);
-
-      const monthlyRevenue = revData?.reduce((sum, r) => sum + (r.price_dzd ?? 0), 0) ?? 0;
-
-      setStats({
-        totalSalons: totalSalons ?? 0,
-        activeSalons: activeSalons ?? 0,
-        totalUsers: totalUsers ?? 0,
-        totalBarbers: totalBarbers ?? 0,
-        totalBookings: totalBookings ?? 0,
-        totalQueueToday: totalQueueToday ?? 0,
-        monthlyRevenue,
-        activeSubscriptions: activeSubscriptions ?? 0,
-      });
-      setLoading(false);
-    };
-    fetchStats();
+    callAdminApi<Stats>("stats")
+      .then(data => { setStats(data); setLoading(false); })
+      .catch(() => setLoading(false));
   }, []);
 
   if (loading) return (

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { supabase } from "../../lib/supabase";
 import { AdminShell } from "../../components/admin/AdminShell";
+import { callAdminApi } from "../../lib/adminApi";
 import type { Database } from "@workspace/types";
 
 type Audience = "all" | "barbers" | "customers" | "wilaya";
@@ -30,52 +30,19 @@ export function AdminNotificationsPage() {
     setResult(null);
 
     try {
-      let query = supabase.from("profiles").select("id");
-      if (audience === "barbers") query = query.eq("role", "barber");
-      else if (audience === "customers") query = query.eq("role", "customer");
-
-      const { data: targetUsers, error: fetchErr } = await query;
-      if (fetchErr) throw fetchErr;
-
-      if (!targetUsers || targetUsers.length === 0) {
-        setResult({ count: 0, error: "لم يتم العثور على مستخدمين لهذه الفئة" });
+      const userIds = await callAdminApi<string[]>("notifications/get-users", { audience, wilaya });
+      if (!userIds || userIds.length === 0) {
+        setResult({ count: 0, error: audience === "wilaya" ? "لا يوجد مستخدمون في هذه الولاية" : "لم يتم العثور على مستخدمين لهذه الفئة" });
         setSending(false);
         return;
       }
-
-      let users = targetUsers;
-      if (audience === "wilaya" && wilaya) {
-        const { data: salonUsers } = await supabase
-          .from("salons")
-          .select("owner_id")
-          .eq("wilaya", wilaya);
-        const ownerIds = new Set((salonUsers ?? []).map(s => s.owner_id));
-        users = targetUsers.filter(u => ownerIds.has(u.id));
-      }
-
-      if (users.length === 0) {
-        setResult({ count: 0, error: "لا يوجد مستخدمون في هذه الولاية" });
-        setSending(false);
-        return;
-      }
-
-      const BATCH = 50;
-      let total = 0;
-      for (let i = 0; i < users.length; i += BATCH) {
-        const batch = users.slice(i, i + BATCH);
-        const { error: insertErr } = await supabase.from("notifications").insert(
-          batch.map(u => ({
-            user_id: u.id,
-            title: title.trim(),
-            message: message.trim(),
-            type: notifType,
-            channel: "in_app" as const,
-          }))
-        );
-        if (!insertErr) total += batch.length;
-      }
-
-      setResult({ count: total });
+      const { sent } = await callAdminApi<{ sent: number }>("notifications/send", {
+        userIds,
+        title: title.trim(),
+        message: message.trim(),
+        type: notifType,
+      });
+      setResult({ count: sent });
       setTitle("");
       setMessage("");
     } catch (e) {
