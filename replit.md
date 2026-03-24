@@ -61,12 +61,39 @@ NawbaTak is a premium SaaS platform for smart barbershop queue & appointment man
 - `AuthContext` — Supabase auth session, user, loading state
 - `DashboardContext` — Salon, barber, profile data for barber dashboard pages
 
+## nawbatak-mobile Routes (Expo)
+
+- `/` → root redirect (auth check)
+- `/(auth)` — Phone OTP login: Algerian phone (+213), 6-digit code
+- `/(tabs)` — 5-tab navigator with gold/dark theme
+  - `/index` — Home: salon list with gold badge, search bar
+  - `/search` — Search with wilaya filter chips
+  - `/bookings` — Active/Completed/Cancelled tabs (queue + appointments)
+  - `/notifications` — Realtime notification inbox with read/unread
+  - `/profile` — Avatar, name/phone edit, language switcher (AR/FR/EN)
+- `/salon/[id]` — Salon detail: photo gallery, stats, services/barbers/reviews tabs, booking CTAs
+- `/booking/queue` — Join queue: barber selection, guest name/phone, animated ticket
+- `/booking/appointment` — 4-step wizard: service → barber → datetime → confirm
+- `/queue-tracker` — Live Realtime queue tracker with position ring, estimated wait
+
+## Mobile App Details
+
+- **Expo artifact**: slug `nawbatak-mobile`, port 20328, previewPath `/nawbatak-mobile/`
+- **Fonts**: Tajawal (Arabic headings), Inter (numbers/Latin)
+- **Colors**: bg `#0F0F14`, gold `#C9982A`, surface `#1A1A24`
+- **Supabase**: Direct client (not Express API), env vars `EXPO_PUBLIC_SUPABASE_*` in `.env`
+- **Realtime**: Notifications + queue tracker use `supabase.channel().on('postgres_changes', ...)`
+- **Auth**: Phone OTP → `supabase.auth.signInWithOtp` → `supabase.auth.verifyOtp`
+- **i18n**: Custom translations object (AR/FR/EN), stored in AsyncStorage as `nawbatak_lang`
+- **Tab navigator**: Expo Tabs + BlurView (iOS) / solid bg (web/Android)
+
 ## Structure
 
 ```text
 nawbatak/
 ├── artifacts/              # Deployable applications
 │   ├── api-server/         # Express API server (health check, admin-only routes)
+│   ├── nawbatak-mobile/    # Expo customer mobile app (iOS/Android/Web)
 │   └── mockup-sandbox/     # Design mockup sandbox
 ├── lib/                    # Shared libraries
 │   ├── supabase/           # Supabase browser + admin clients (@workspace/supabase)

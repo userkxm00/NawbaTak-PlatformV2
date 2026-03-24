@@ -1,0 +1,418 @@
+import React, { useState, useCallback } from "react";
+import {
+  View, Text, ScrollView, FlatList, TouchableOpacity, StyleSheet, Image,
+  Dimensions, ActivityIndicator, Platform,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { router, useLocalSearchParams, Stack } from "expo-router";
+import { useQuery } from "@tanstack/react-query";
+import { Ionicons } from "@expo/vector-icons";
+import { supabase } from "@/lib/supabase";
+import { COLORS } from "@/constants/colors";
+import { useLang } from "@/context/LanguageContext";
+import { useAuth } from "@/context/AuthContext";
+import type { Salon, Service, Barber, Review } from "@/lib/types";
+
+const { width: SCREEN_W } = Dimensions.get("window");
+
+export default function SalonDetailScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const insets = useSafeAreaInsets();
+  const { t, lang } = useLang();
+  const { user } = useAuth();
+  const [photoIdx, setPhotoIdx] = useState(0);
+  const [activeTab, setActiveTab] = useState<"services" | "barbers" | "reviews">("services");
+
+  const { data, isLoading } = useQuery({
+    queryKey: ["salon", id],
+    queryFn: async () => {
+      const [{ data: salon }, { data: services }, { data: barbers }, { data: reviews }, { data: queue }] = await Promise.all([
+        supabase.from("salons").select("*").eq("id", id!).single(),
+        supabase.from("services").select("*").eq("salon_id", id!).eq("is_active", true),
+        supabase.from("barbers").select("*").eq("salon_id", id!).eq("is_active", true),
+        supabase.from("reviews").select("*, profiles(full_name)").eq("salon_id", id!).order("created_at", { ascending: false }).limit(10),
+        supabase.from("queue_entries").select("id", { count: "exact" }).eq("salon_id", id!).in("status", ["waiting", "called", "serving"]).eq("queue_date", new Date().toISOString().slice(0, 10)),
+      ]);
+      return { salon: salon as Salon, services: (services ?? []) as Service[], barbers: (barbers ?? []) as Barber[], reviews: (reviews ?? []) as (Review & { profiles?: { full_name: string | null } | null })[], queueCount: queue?.length ?? 0 };
+    },
+    enabled: !!id,
+  });
+
+  if (isLoading || !data) {
+    return (
+      <View style={{ flex: 1, backgroundColor: COLORS.bg, alignItems: "center", justifyContent: "center" }}>
+        <ActivityIndicator color={COLORS.gold} size="large" />
+      </View>
+    );
+  }
+
+  const { salon, services, barbers, reviews, queueCount } = data;
+  const displayName = lang === "ar" ? (salon.name_ar ?? salon.name) : lang === "fr" ? (salon.name_fr ?? salon.name) : salon.name;
+  const photos = [salon.cover_image, ...(salon.photos ?? [])].filter(Boolean) as string[];
+
+  return (
+    <>
+      <Stack.Screen options={{ headerShown: false }} />
+      <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
+        {photos.length > 0 ? (
+          <FlatList
+            horizontal
+            pagingEnabled
+            data={photos}
+            keyExtractor={(_, i) => String(i)}
+            renderItem={({ item }) => (
+              <Image source={{ uri: item }} style={{ width: SCREEN_W, height: 280 }} resizeMode="cover" />
+            )}
+            onMomentumScrollEnd={(e) => setPhotoIdx(Math.round(e.nativeEvent.contentOffset.x / SCREEN_W))}
+            showsHorizontalScrollIndicator={false}
+          />
+        ) : (
+          <View style={styles.photoPlaceholder}>
+            <Ionicons name="cut" size={48} color={COLORS.gold} />
+          </View>
+        )}
+
+        <TouchableOpacity style={[styles.backBtn, { top: insets.top + 12 }]} onPress={() => router.back()}>
+          <Ionicons name="arrow-back" size={22} color={COLORS.textPrimary} />
+        </TouchableOpacity>
+
+        {photos.length > 1 && (
+          <View style={styles.photoDots}>
+            {photos.map((_, i) => (
+              <View key={i} style={[styles.dot, i === photoIdx && styles.dotActive]} />
+            ))}
+          </View>
+        )}
+
+        <View style={styles.body}>
+          <View style={styles.infoRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.salonName}>{displayName}</Text>
+              <View style={styles.locationRow}>
+                <Ionicons name="location-outline" size={14} color={COLORS.textMuted} />
+                <Text style={styles.locationText}>{salon.city ?? salon.wilaya ?? "—"}</Text>
+              </View>
+            </View>
+            <View style={styles.ratingBox}>
+              <Ionicons name="star" size={16} color={COLORS.gold} />
+              <Text style={styles.ratingText}>{salon.rating > 0 ? salon.rating.toFixed(1) : "—"}</Text>
+              <Text style={styles.reviewsText}>({salon.total_reviews})</Text>
+            </View>
+          </View>
+
+          {salon.description && <Text style={styles.description}>{salon.description}</Text>}
+
+          <View style={styles.statsRow}>
+            <View style={styles.statItem}>
+              <Ionicons name="people-outline" size={18} color={COLORS.gold} />
+              <Text style={styles.statValue}>{queueCount}</Text>
+              <Text style={styles.statLabel}>في الطابور</Text>
+            </View>
+            <View style={styles.statItem}>
+              <Ionicons name="cut-outline" size={18} color={COLORS.gold} />
+              <Text style={styles.statValue}>{services.length}</Text>
+              <Text style={styles.statLabel}>خدمة</Text>
+            </View>
+            <View style={styles.statItem}>
+              <Ionicons name="person-outline" size={18} color={COLORS.gold} />
+              <Text style={styles.statValue}>{barbers.length}</Text>
+              <Text style={styles.statLabel}>حلاق</Text>
+            </View>
+          </View>
+
+          <View style={styles.tabRow}>
+            {(["services", "barbers", "reviews"] as const).map(tab => (
+              <TouchableOpacity
+                key={tab}
+                style={[styles.tabBtn, activeTab === tab && styles.tabBtnActive]}
+                onPress={() => setActiveTab(tab)}
+              >
+                <Text style={[styles.tabBtnText, activeTab === tab && styles.tabBtnTextActive]}>
+                  {t(tab)}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {activeTab === "services" && (
+            <View style={styles.listSection}>
+              {services.length === 0 ? (
+                <Text style={styles.emptyText}>لا توجد خدمات</Text>
+              ) : services.map(s => (
+                <View key={s.id} style={styles.serviceRow}>
+                  <View style={styles.priceBox}>
+                    <Text style={styles.price}>{s.price}</Text>
+                    <Text style={styles.currency}>{t("dzd")}</Text>
+                  </View>
+                  <View style={styles.serviceInfo}>
+                    <Text style={styles.serviceName}>{s.name_ar}</Text>
+                    <Text style={styles.serviceDur}>{s.duration_minutes} دقيقة</Text>
+                  </View>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {activeTab === "barbers" && (
+            <View style={styles.listSection}>
+              {barbers.length === 0 ? (
+                <Text style={styles.emptyText}>لا يوجد حلاقون</Text>
+              ) : barbers.map(b => (
+                <View key={b.id} style={styles.barberRow}>
+                  {b.photo_url ? (
+                    <Image source={{ uri: b.photo_url }} style={styles.barberPhoto} />
+                  ) : (
+                    <View style={[styles.barberPhoto, styles.barberPhotoPlaceholder]}>
+                      <Ionicons name="person" size={22} color={COLORS.textMuted} />
+                    </View>
+                  )}
+                  <Text style={styles.barberName}>{b.name_ar ?? b.name}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+
+          {activeTab === "reviews" && (
+            <View style={styles.listSection}>
+              {reviews.length === 0 ? (
+                <Text style={styles.emptyText}>لا توجد تقييمات بعد</Text>
+              ) : reviews.map(r => (
+                <View key={r.id} style={styles.reviewCard}>
+                  <View style={styles.reviewHeader}>
+                    <View style={styles.starsRow}>
+                      {[1, 2, 3, 4, 5].map(s => (
+                        <Ionicons key={s} name="star" size={13} color={s <= r.rating ? COLORS.gold : COLORS.surface2} />
+                      ))}
+                    </View>
+                    <Text style={styles.reviewName}>{r.profiles?.full_name ?? "زبون"}</Text>
+                  </View>
+                  {r.comment && <Text style={styles.reviewText}>{r.comment}</Text>}
+                  <Text style={styles.reviewDate}>{new Date(r.created_at).toLocaleDateString("ar-DZ")}</Text>
+                </View>
+              ))}
+            </View>
+          )}
+
+          <View style={{ height: 120 }} />
+        </View>
+      </ScrollView>
+
+      <View style={[styles.bookingBar, { paddingBottom: insets.bottom + 16 }]}>
+        <TouchableOpacity
+          style={[styles.bookBtn, styles.bookBtnSecondary]}
+          onPress={() => router.push({ pathname: "/booking/queue", params: { salonId: salon.id, salonName: displayName } })}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="people" size={18} color={COLORS.gold} />
+          <Text style={[styles.bookBtnText, { color: COLORS.gold }]}>{t("joinQueue")}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={styles.bookBtn}
+          onPress={() => router.push({ pathname: "/booking/appointment", params: { salonId: salon.id, salonName: displayName } })}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="calendar" size={18} color="#1A1A24" />
+          <Text style={styles.bookBtnText}>{t("makeAppointment")}</Text>
+        </TouchableOpacity>
+      </View>
+    </>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: COLORS.bg },
+  photoPlaceholder: {
+    width: SCREEN_W,
+    height: 280,
+    backgroundColor: COLORS.surface,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  backBtn: {
+    position: "absolute",
+    left: 16,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: "rgba(15,15,20,0.8)",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: "center",
+    justifyContent: "center",
+    zIndex: 10,
+  },
+  photoDots: {
+    position: "absolute",
+    top: 256,
+    left: 0,
+    right: 0,
+    flexDirection: "row",
+    justifyContent: "center",
+    gap: 4,
+  },
+  dot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: "rgba(255,255,255,0.35)",
+  },
+  dotActive: { backgroundColor: COLORS.gold, width: 18 },
+  body: { padding: 16, gap: 16 },
+  infoRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: 12 },
+  salonName: {
+    fontFamily: "Tajawal_800ExtraBold",
+    fontSize: 22,
+    color: COLORS.textPrimary,
+    textAlign: "right",
+  },
+  locationRow: { flexDirection: "row", alignItems: "center", gap: 4, justifyContent: "flex-end", marginTop: 4 },
+  locationText: { fontFamily: "Tajawal_400Regular", fontSize: 13, color: COLORS.textMuted },
+  ratingBox: {
+    backgroundColor: COLORS.goldDim,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.borderGold,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    alignItems: "center",
+    gap: 2,
+  },
+  ratingText: { fontFamily: "Inter_700Bold", fontSize: 18, color: COLORS.gold },
+  reviewsText: { fontFamily: "Inter_400Regular", fontSize: 11, color: COLORS.textMuted },
+  description: {
+    fontFamily: "Tajawal_400Regular",
+    fontSize: 14,
+    color: COLORS.textSecondary,
+    textAlign: "right",
+    lineHeight: 22,
+  },
+  statsRow: {
+    flexDirection: "row",
+    backgroundColor: COLORS.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 16,
+    justifyContent: "space-around",
+  },
+  statItem: { alignItems: "center", gap: 4 },
+  statValue: { fontFamily: "Inter_700Bold", fontSize: 20, color: COLORS.textPrimary },
+  statLabel: { fontFamily: "Tajawal_400Regular", fontSize: 12, color: COLORS.textMuted },
+  tabRow: { flexDirection: "row", gap: 8 },
+  tabBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: COLORS.surface,
+    alignItems: "center",
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  tabBtnActive: { backgroundColor: COLORS.goldDim, borderColor: COLORS.gold },
+  tabBtnText: { fontFamily: "Tajawal_500Medium", fontSize: 13, color: COLORS.textMuted },
+  tabBtnTextActive: { color: COLORS.gold, fontFamily: "Tajawal_700Bold" },
+  listSection: { gap: 10 },
+  emptyText: { fontFamily: "Tajawal_400Regular", fontSize: 14, color: COLORS.textMuted, textAlign: "center", paddingVertical: 24 },
+  serviceRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: COLORS.surface,
+    borderRadius: 14,
+    padding: 14,
+    gap: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  priceBox: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: 2,
+    backgroundColor: COLORS.goldDim,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderWidth: 1,
+    borderColor: COLORS.borderGold,
+  },
+  price: { fontFamily: "Inter_700Bold", fontSize: 16, color: COLORS.gold },
+  currency: { fontFamily: "Inter_400Regular", fontSize: 11, color: COLORS.gold },
+  serviceInfo: { flex: 1, gap: 2 },
+  serviceName: { fontFamily: "Tajawal_700Bold", fontSize: 15, color: COLORS.textPrimary, textAlign: "right" },
+  serviceDur: { fontFamily: "Tajawal_400Regular", fontSize: 12, color: COLORS.textMuted, textAlign: "right" },
+  barberRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    backgroundColor: COLORS.surface,
+    borderRadius: 14,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  barberPhoto: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: COLORS.surface2,
+  },
+  barberPhotoPlaceholder: { alignItems: "center", justifyContent: "center" },
+  barberName: {
+    flex: 1,
+    fontFamily: "Tajawal_700Bold",
+    fontSize: 16,
+    color: COLORS.textPrimary,
+    textAlign: "right",
+  },
+  reviewCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 14,
+    padding: 14,
+    gap: 8,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  reviewHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  starsRow: { flexDirection: "row", gap: 2 },
+  reviewName: { fontFamily: "Tajawal_700Bold", fontSize: 14, color: COLORS.textSecondary },
+  reviewText: {
+    fontFamily: "Tajawal_400Regular",
+    fontSize: 14,
+    color: COLORS.textSecondary,
+    textAlign: "right",
+    lineHeight: 20,
+  },
+  reviewDate: { fontFamily: "Inter_400Regular", fontSize: 11, color: COLORS.textMuted, textAlign: "right" },
+  bookingBar: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    flexDirection: "row",
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    backgroundColor: COLORS.bg,
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+  },
+  bookBtn: {
+    flex: 1,
+    backgroundColor: COLORS.gold,
+    borderRadius: 14,
+    paddingVertical: 14,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  bookBtnSecondary: {
+    backgroundColor: COLORS.goldDim,
+    borderWidth: 1,
+    borderColor: COLORS.gold,
+  },
+  bookBtnText: {
+    fontFamily: "Tajawal_700Bold",
+    fontSize: 15,
+    color: "#1A1A24",
+  },
+});
