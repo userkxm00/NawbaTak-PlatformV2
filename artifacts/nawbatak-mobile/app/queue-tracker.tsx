@@ -108,7 +108,7 @@ export default function QueueTrackerScreen() {
     loadEntry();
     if (!salonId) return;
     const channel = supabase
-      .channel(`tracker:${salonId}:${entryId}`)
+      .channel(`queue:${salonId}`)
       .on("postgres_changes", {
         event: "*",
         schema: "public",
