@@ -527,6 +527,7 @@ export type Database = {
         Args: never
         Returns: Database["public"]["Enums"]["user_role"]
       }
+      is_barber_for_salon: { Args: { salon_uuid: string }; Returns: boolean }
       is_salon_owner: { Args: { salon_uuid: string }; Returns: boolean }
     }
     Enums: {

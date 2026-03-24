@@ -7,11 +7,17 @@ const corsHeaders = {
     "authorization, x-client-info, apikey, content-type",
 };
 
+type NotificationType =
+  | "queue_turn"
+  | "appointment_reminder"
+  | "booking_confirmed"
+  | "promo";
+
 interface WhatsAppRequest {
   phone: string;
   message: string;
   userId?: string;
-  notificationType?: string;
+  notificationType?: NotificationType;
 }
 
 serve(async (req) => {
@@ -26,12 +32,14 @@ serve(async (req) => {
     if (!phone || !message) {
       return new Response(
         JSON.stringify({ error: "phone and message are required" }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+        {
+          status: 400,
+          headers: { ...corsHeaders, "Content-Type": "application/json" },
+        },
       );
     }
 
     // WhatsApp Business API integration
-    // Replace with actual WhatsApp Business API call when credentials are configured
     const whatsappApiUrl = Deno.env.get("WHATSAPP_API_URL");
     const whatsappToken = Deno.env.get("WHATSAPP_TOKEN");
     const whatsappPhoneId = Deno.env.get("WHATSAPP_PHONE_ID");
@@ -39,7 +47,9 @@ serve(async (req) => {
     let whatsappSent = false;
 
     if (whatsappApiUrl && whatsappToken && whatsappPhoneId) {
-      const formattedPhone = phone.startsWith("+") ? phone.replace("+", "") : `213${phone.replace(/^0/, "")}`;
+      const formattedPhone = phone.startsWith("+")
+        ? phone.slice(1)
+        : `213${phone.replace(/^0/, "")}`;
 
       const response = await fetch(
         `${whatsappApiUrl}/${whatsappPhoneId}/messages`,
@@ -55,22 +65,22 @@ serve(async (req) => {
             type: "text",
             text: { body: message },
           }),
-        }
+        },
       );
 
       whatsappSent = response.ok;
     }
 
-    // Log notification to database
+    // Log notification to database (service_role bypasses RLS)
     if (userId) {
       const supabaseAdmin = createClient(
         Deno.env.get("SUPABASE_URL") ?? "",
-        Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? ""
+        Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "",
       );
 
       await supabaseAdmin.from("notifications").insert({
         user_id: userId,
-        type: (notificationType as any) ?? "queue_turn",
+        type: notificationType ?? "queue_turn",
         title: "إشعار",
         message,
         channel: whatsappSent ? "whatsapp" : "in_app",
@@ -80,14 +90,16 @@ serve(async (req) => {
 
     return new Response(
       JSON.stringify({ success: true, whatsappSent }),
-      {
-        headers: { ...corsHeaders, "Content-Type": "application/json" },
-      }
+      { headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
     return new Response(
-      JSON.stringify({ error: String(error) }),
-      { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      JSON.stringify({ error: message }),
+      {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      },
     );
   }
 });
