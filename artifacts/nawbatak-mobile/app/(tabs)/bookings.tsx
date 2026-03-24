@@ -26,15 +26,15 @@ const APPT_ACTIVE = ["pending", "confirmed"] as const;
 const APPT_DONE = ["completed"] as const;
 const APPT_CANCELLED = ["cancelled", "no_show"] as const;
 
-const STATUS_LABEL: Record<string, string> = {
-  waiting: "في الانتظار",
-  in_progress: "جارٍ التقديم",
-  done: "مكتمل",
-  pending: "قيد الانتظار",
-  confirmed: "مؤكد",
-  completed: "مكتمل",
-  cancelled: "ملغي",
-  no_show: "لم يحضر",
+const STATUS_KEY: Record<string, string> = {
+  waiting: "statusWaiting",
+  in_progress: "statusInProgress",
+  done: "statusDone",
+  pending: "statusPending",
+  confirmed: "statusConfirmed",
+  completed: "statusCompleted",
+  cancelled: "statusCancelled",
+  no_show: "statusNoShow",
 };
 const STATUS_COLOR: Record<string, string> = {
   waiting: "#60A5FA",
@@ -93,9 +93,9 @@ export default function BookingsScreen() {
   });
 
   const handleCancel = (kind: "queue" | "appointment", id: string) => {
-    Alert.alert("إلغاء الحجز", "هل أنت متأكد من إلغاء هذا الحجز؟", [
-      { text: "لا", style: "cancel" },
-      { text: "نعم، إلغاء", style: "destructive", onPress: () => cancelMutation.mutate({ kind, id }) },
+    Alert.alert(t("cancelBookingTitle"), t("cancelBookingMsg"), [
+      { text: t("cancelNo"), style: "cancel" },
+      { text: t("cancelYes"), style: "destructive", onPress: () => cancelMutation.mutate({ kind, id }) },
     ]);
   };
 
@@ -112,7 +112,7 @@ export default function BookingsScreen() {
       activeOpacity={0.8}
     >
       <Ionicons name="trash-outline" size={20} color="#fff" />
-      <Text style={styles.swipeActionText}>إلغاء</Text>
+      <Text style={styles.swipeActionText}>{t("cancel")}</Text>
     </TouchableOpacity>
   );
 
@@ -131,17 +131,17 @@ export default function BookingsScreen() {
             <View style={styles.cardHeader}>
               <View style={styles.kindBadge}>
                 <Ionicons name="people-outline" size={12} color={COLORS.gold} />
-                <Text style={styles.kindText}>طابور</Text>
+                <Text style={styles.kindText}>{t("queue")}</Text>
               </View>
               <View style={[styles.statusBadge, { backgroundColor: `${STATUS_COLOR[q.status]}20` }]}>
-                <Text style={[styles.statusText, { color: STATUS_COLOR[q.status] }]}>{STATUS_LABEL[q.status]}</Text>
+                <Text style={[styles.statusText, { color: STATUS_COLOR[q.status] }]}>{t(STATUS_KEY[q.status] ?? "statusWaiting")}</Text>
               </View>
             </View>
             <Text style={styles.salonName}>{salonName}</Text>
             <View style={styles.cardMeta}>
               <View style={styles.metaItem}>
                 <Ionicons name="ticket-outline" size={13} color={COLORS.textMuted} />
-                <Text style={styles.metaText}>رقم {q.position}</Text>
+                <Text style={styles.metaText}>{t("ticket")} {q.position}</Text>
               </View>
               <Text style={styles.metaDate}>{new Date(q.joined_at).toLocaleDateString("ar-DZ")}</Text>
             </View>
@@ -169,10 +169,10 @@ export default function BookingsScreen() {
           <View style={styles.cardHeader}>
             <View style={[styles.kindBadge, { backgroundColor: "rgba(96,165,250,0.12)", borderColor: "rgba(96,165,250,0.3)" }]}>
               <Ionicons name="calendar-outline" size={12} color="#60A5FA" />
-              <Text style={[styles.kindText, { color: "#60A5FA" }]}>موعد</Text>
+              <Text style={[styles.kindText, { color: "#60A5FA" }]}>{t("appointment")}</Text>
             </View>
             <View style={[styles.statusBadge, { backgroundColor: `${STATUS_COLOR[a.status]}20` }]}>
-              <Text style={[styles.statusText, { color: STATUS_COLOR[a.status] }]}>{STATUS_LABEL[a.status]}</Text>
+              <Text style={[styles.statusText, { color: STATUS_COLOR[a.status] }]}>{t(STATUS_KEY[a.status] ?? "statusPending")}</Text>
             </View>
           </View>
           <Text style={styles.salonName}>{salonName}</Text>
@@ -180,7 +180,7 @@ export default function BookingsScreen() {
           <View style={styles.cardMeta}>
             <View style={styles.metaItem}>
               <Ionicons name="time-outline" size={13} color={COLORS.textMuted} />
-              <Text style={styles.metaText}>{a.duration_minutes} دقيقة</Text>
+              <Text style={styles.metaText}>{a.duration_minutes} {t("minutes")}</Text>
             </View>
             <Text style={styles.metaDate}>
               {dt.toLocaleDateString("ar-DZ")} {dt.toLocaleTimeString("ar-DZ", { hour: "2-digit", minute: "2-digit" })}

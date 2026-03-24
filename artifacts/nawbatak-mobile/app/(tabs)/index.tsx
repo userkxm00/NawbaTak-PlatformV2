@@ -1,11 +1,11 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect } from "react";
 import {
   View, Text, FlatList, TextInput, TouchableOpacity, StyleSheet,
   Image, RefreshControl, ActivityIndicator, Platform,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "@/lib/supabase";
 import { COLORS } from "@/constants/colors";
@@ -27,7 +27,7 @@ function SalonCardSkeleton() {
 }
 
 function SalonCard({ salon, queueCount }: { salon: Salon; queueCount: number }) {
-  const { lang } = useLang();
+  const { lang, t } = useLang();
   const displayName = lang === "ar" ? (salon.name_ar ?? salon.name) : lang === "fr" ? (salon.name_fr ?? salon.name) : salon.name;
   const liveQueue = queueCount > 0;
 
@@ -62,7 +62,7 @@ function SalonCard({ salon, queueCount }: { salon: Salon; queueCount: number }) 
           <View className="flex-row items-center gap-1 px-2 py-1 rounded-lg" style={[styles.queueBadge, liveQueue && styles.queueBadgeLive]}>
             <Ionicons name="people" size={11} color={liveQueue ? COLORS.gold : COLORS.textMuted} />
             <Text style={[styles.queueBadgeText, !liveQueue && { color: COLORS.textMuted }]}>
-              {liveQueue ? `${queueCount} في الانتظار` : "لا طابور"}
+              {liveQueue ? `${queueCount} ${t("queueLive")}` : t("queueEmpty")}
             </Text>
           </View>
         </View>
@@ -93,26 +93,38 @@ export default function HomeScreen() {
     },
   });
 
-  const { data: queueCounts } = useQuery({
-    queryKey: ["home-queue-counts", salons?.map(s => s.id), today],
-    queryFn: async (): Promise<Record<string, number>> => {
-      if (!salons || salons.length === 0) return {};
-      const salonIds = salons.map(s => s.id);
-      const { data } = await supabase
-        .from("queue_entries")
-        .select("salon_id")
-        .in("salon_id", salonIds)
-        .in("status", ["waiting", "in_progress"] as const)
-        .eq("queue_date", today);
-      const counts: Record<string, number> = {};
-      for (const row of data ?? []) {
-        counts[row.salon_id] = (counts[row.salon_id] ?? 0) + 1;
-      }
-      return counts;
-    },
-    enabled: !!(salons && salons.length > 0),
-    refetchInterval: 30000,
-  });
+  const [queueCounts, setQueueCounts] = useState<Record<string, number>>({});
+  const queryClient = useQueryClient();
+
+  const fetchQueueCounts = useCallback(async (salonIds: string[]) => {
+    if (salonIds.length === 0) return;
+    const { data } = await supabase
+      .from("queue_entries")
+      .select("salon_id")
+      .in("salon_id", salonIds)
+      .in("status", ["waiting", "in_progress"] as const)
+      .eq("queue_date", today);
+    const counts: Record<string, number> = {};
+    for (const row of data ?? []) {
+      counts[row.salon_id] = (counts[row.salon_id] ?? 0) + 1;
+    }
+    setQueueCounts(counts);
+  }, [today]);
+
+  useEffect(() => {
+    if (!salons || salons.length === 0) return;
+    const salonIds = salons.map(s => s.id);
+    fetchQueueCounts(salonIds);
+    const channel = supabase
+      .channel("home-queue-realtime")
+      .on("postgres_changes", {
+        event: "*",
+        schema: "public",
+        table: "queue_entries",
+      }, () => { fetchQueueCounts(salonIds); })
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [salons, fetchQueueCounts]);
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -120,7 +132,7 @@ export default function HomeScreen() {
     setRefreshing(false);
   }, [refetch]);
 
-  const greeting = profile?.full_name ? `مرحباً، ${profile.full_name.split(" ")[0]}` : "مرحباً بك";
+  const greeting = profile?.full_name ? `${t("greeting")}، ${profile.full_name.split(" ")[0]}` : t("greeting");
 
   return (
     <View className="flex-1" style={{ backgroundColor: COLORS.bg }}>
@@ -131,7 +143,7 @@ export default function HomeScreen() {
           </View>
           <View>
             <Text style={styles.greeting}>{greeting}</Text>
-            <Text style={styles.subtitle}>اكتشف أفضل الصالونات</Text>
+            <Text style={styles.subtitle}>{t("discoverSalons")}</Text>
           </View>
         </View>
         <View style={styles.searchBox}>

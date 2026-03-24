@@ -47,12 +47,12 @@ function ProgressRing({ progress, color }: { progress: number; color: string }) 
   );
 }
 
-const STATUS_AR: Record<string, string> = {
-  waiting: "في الانتظار",
-  in_progress: "دورك الآن!",
-  done: "اكتمل",
-  cancelled: "ملغي",
-  no_show: "لم تحضر",
+const STATUS_KEY: Record<string, string> = {
+  waiting: "statusWaiting",
+  in_progress: "statusInProgress",
+  done: "statusDone",
+  cancelled: "statusCancelled",
+  no_show: "statusNoShow",
 };
 
 const STATUS_COLORS: Record<string, string> = {
@@ -138,7 +138,7 @@ export default function QueueTrackerScreen() {
           <Text style={styles.title}>{t("trackQueue")}</Text>
           <View style={styles.livePill}>
             <Animated.View style={[styles.liveDot, shimmerStyle]} />
-            <Text style={styles.liveText}>مباشر</Text>
+            <Text style={styles.liveText}>{t("live")}</Text>
           </View>
         </View>
 
@@ -147,7 +147,7 @@ export default function QueueTrackerScreen() {
             <Animated.View style={[styles.loadingIcon, pulseStyle]}>
               <Ionicons name="cut" size={52} color={COLORS.gold} />
             </Animated.View>
-            <Text style={styles.loadingText}>جارٍ التحميل...</Text>
+            <Text style={styles.loadingText}>{t("statusWaiting")}...</Text>
           </View>
         ) : (
           <View style={styles.content}>
@@ -158,7 +158,7 @@ export default function QueueTrackerScreen() {
                 <Text style={[styles.ticketNumber, { color: statusColor }]}>#{position}</Text>
                 <View style={[styles.statusChip, { backgroundColor: `${statusColor}22` }]}>
                   <Text style={[styles.statusText, { color: statusColor }]}>
-                    {entry ? (STATUS_AR[entry.status] ?? entry.status) : "—"}
+                    {entry ? t(STATUS_KEY[entry.status] ?? "statusWaiting") : "—"}
                   </Text>
                 </View>
               </View>
@@ -188,18 +188,18 @@ export default function QueueTrackerScreen() {
             {isDone && (
               <View style={[styles.callBanner, { backgroundColor: COLORS.surface }]}>
                 <Ionicons name="checkmark-circle" size={26} color={COLORS.success} />
-                <Text style={[styles.callText, { color: COLORS.success }]}>اكتملت الخدمة!</Text>
+                <Text style={[styles.callText, { color: COLORS.success }]}>{t("serviceCompleted")}</Text>
               </View>
             )}
 
             <View style={styles.progressInfo}>
               <Text style={styles.progressLabel}>
-                {isDone ? "اكتمل الطابور" : isActive ? "دورك الآن" : `${peopleAhead} شخص أمامك`}
+                {isDone ? t("statusDone") : isActive ? t("statusInProgress") : `${peopleAhead} ${t("queueAhead")}`}
               </Text>
             </View>
 
             <TouchableOpacity style={styles.doneBtn} onPress={() => router.back()} activeOpacity={0.8}>
-              <Text style={styles.doneBtnText}>العودة</Text>
+              <Text style={styles.doneBtnText}>{t("returnBtn")}</Text>
             </TouchableOpacity>
           </View>
         )}
