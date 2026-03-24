@@ -520,7 +520,24 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      queue_salon_summary: {
+        Row: {
+          in_progress_count: number | null
+          min_position: number | null
+          queue_date: string | null
+          salon_id: string | null
+          waiting_count: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "queue_entries_salon_id_fkey"
+            columns: ["salon_id"]
+            isOneToOne: false
+            referencedRelation: "salons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
       get_my_role: {

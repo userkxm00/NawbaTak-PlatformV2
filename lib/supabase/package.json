@@ -4,8 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./client": "./src/client.ts",
+    ".": "./client.ts",
+    "./client": "./client.ts",
+    "./browser": "./src/client.ts",
     "./server": "./src/server.ts"
   },
   "dependencies": {
