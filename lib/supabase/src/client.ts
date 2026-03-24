@@ -3,13 +3,6 @@ import type { Database } from "@workspace/types";
 
 export type NawbaTakClient = SupabaseClient<Database>;
 
-/**
- * Create a browser-safe Supabase client.
- * Pass SUPABASE_URL and SUPABASE_ANON_KEY from your environment.
- *
- * In Vite (React):  import.meta.env.VITE_SUPABASE_URL
- * In Node.js:       process.env.NEXT_PUBLIC_SUPABASE_URL
- */
 export function createBrowserClient(
   supabaseUrl: string,
   supabaseAnonKey: string,
