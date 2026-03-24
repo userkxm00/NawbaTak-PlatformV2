@@ -110,16 +110,22 @@ Deno.serve(async (req: Request) => {
 
     else if (action === "notifications/get-users") {
       const { audience, wilaya } = payload as { audience: string; wilaya?: string };
-      let query = adminClient.from("profiles").select("id");
-      if (audience === "barbers") query = query.eq("role", "barber");
-      else if (audience === "customers") query = query.eq("role", "customer");
-      const { data: allUsers } = await query;
 
       if (audience === "wilaya" && wilaya) {
-        const { data: salonData } = await adminClient.from("salons").select("owner_id").eq("wilaya", wilaya);
-        const ownerIds = new Set((salonData ?? []).map((s: { owner_id: string }) => s.owner_id));
-        result = (allUsers ?? []).filter((u: { id: string }) => ownerIds.has(u.id)).map((u: { id: string }) => u.id);
+        const { data: salonData } = await adminClient.from("salons").select("owner_id, barbers(profile_id)").eq("wilaya", wilaya);
+        const userIdSet = new Set<string>();
+        for (const s of (salonData ?? []) as Array<{ owner_id: string; barbers: Array<{ profile_id: string }> }>) {
+          if (s.owner_id) userIdSet.add(s.owner_id);
+          for (const b of s.barbers ?? []) {
+            if (b.profile_id) userIdSet.add(b.profile_id);
+          }
+        }
+        result = [...userIdSet];
       } else {
+        let query = adminClient.from("profiles").select("id");
+        if (audience === "barbers") query = query.eq("role", "barber");
+        else if (audience === "customers") query = query.eq("role", "customer");
+        const { data: allUsers } = await query;
         result = (allUsers ?? []).map((u: { id: string }) => u.id);
       }
     }

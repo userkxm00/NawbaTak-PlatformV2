@@ -97,12 +97,13 @@ export function AdminSalonsPage() {
   };
 
   const columns = useMemo(() => [
-    col.accessor("name_ar", {
+    col.accessor(row => [row.name_ar, row.name].filter(Boolean).join(" "), {
+      id: "name",
       header: "الاسم",
-      cell: info => (
+      cell: ({ row }) => (
         <div>
-          <div style={{ fontWeight: 700 }}>{info.getValue() ?? info.row.original.name}</div>
-          {info.getValue() && <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{info.row.original.name}</div>}
+          <div style={{ fontWeight: 700 }}>{row.original.name_ar ?? row.original.name}</div>
+          {row.original.name_ar && <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>{row.original.name}</div>}
         </div>
       ),
     }),
