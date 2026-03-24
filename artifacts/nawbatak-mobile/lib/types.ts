@@ -4,171 +4,723 @@ export type Json =
   | boolean
   | null
   | { [key: string]: Json | undefined }
-  | Json[];
+  | Json[]
 
 export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.4"
+  }
   public: {
     Tables: {
-      profiles: {
-        Row: {
-          id: string;
-          full_name: string | null;
-          phone: string | null;
-          avatar_url: string | null;
-          role: "customer" | "barber" | "admin";
-          language: "ar" | "fr" | "en";
-          created_at: string;
-        };
-        Insert: {
-          id: string;
-          full_name?: string | null;
-          phone?: string | null;
-          avatar_url?: string | null;
-          role?: "customer" | "barber" | "admin";
-          language?: "ar" | "fr" | "en";
-          created_at?: string;
-        };
-        Update: {
-          full_name?: string | null;
-          phone?: string | null;
-          avatar_url?: string | null;
-          role?: "customer" | "barber" | "admin";
-          language?: "ar" | "fr" | "en";
-        };
-      };
-      salons: {
-        Row: {
-          id: string;
-          name: string;
-          name_ar: string | null;
-          name_fr: string | null;
-          slug: string;
-          description: string | null;
-          city: string | null;
-          wilaya: string | null;
-          address: string | null;
-          cover_image: string | null;
-          photos: string[] | null;
-          rating: number;
-          total_reviews: number;
-          is_active: boolean;
-          subscription_plan: "trial" | "basic" | "pro" | "premium";
-          owner_id: string;
-          lat: number | null;
-          lng: number | null;
-          working_hours: Json | null;
-          created_at: string;
-          trial_ends_at: string | null;
-          subscription_ends_at: string | null;
-        };
-      };
-      services: {
-        Row: {
-          id: string;
-          salon_id: string;
-          name_ar: string;
-          name_en: string | null;
-          name_fr: string | null;
-          price: number;
-          duration_minutes: number;
-          is_active: boolean;
-          created_at: string;
-        };
-      };
-      barbers: {
-        Row: {
-          id: string;
-          salon_id: string;
-          name: string;
-          name_ar: string | null;
-          photo_url: string | null;
-          profile_id: string | null;
-          is_active: boolean;
-          created_at: string;
-        };
-      };
-      queue_entries: {
-        Row: {
-          id: string;
-          salon_id: string;
-          customer_id: string | null;
-          customer_name: string | null;
-          customer_phone: string | null;
-          barber_id: string | null;
-          position: number;
-          status: "waiting" | "called" | "serving" | "done" | "skipped";
-          queue_date: string;
-          joined_at: string;
-          called_at: string | null;
-          completed_at: string | null;
-        };
-        Insert: {
-          salon_id: string;
-          customer_id?: string | null;
-          customer_name?: string | null;
-          customer_phone?: string | null;
-          barber_id?: string | null;
-          status?: "waiting" | "called" | "serving" | "done" | "skipped";
-          queue_date?: string;
-        };
-      };
       appointments: {
         Row: {
-          id: string;
-          salon_id: string;
-          customer_id: string | null;
-          barber_id: string | null;
-          service_id: string | null;
-          appointment_datetime: string;
-          duration_minutes: number;
-          status: "pending" | "confirmed" | "cancelled" | "completed" | "no_show";
-          notes: string | null;
-          created_at: string;
-        };
+          appointment_datetime: string
+          barber_id: string | null
+          created_at: string
+          customer_id: string | null
+          duration_minutes: number
+          id: string
+          notes: string | null
+          salon_id: string
+          service_id: string | null
+          status: Database["public"]["Enums"]["appointment_status"]
+        }
         Insert: {
-          salon_id: string;
-          customer_id?: string | null;
-          barber_id?: string | null;
-          service_id?: string | null;
-          appointment_datetime: string;
-          duration_minutes?: number;
-          status?: "pending" | "confirmed" | "cancelled" | "completed" | "no_show";
-          notes?: string | null;
-        };
-      };
+          appointment_datetime: string
+          barber_id?: string | null
+          created_at?: string
+          customer_id?: string | null
+          duration_minutes?: number
+          id?: string
+          notes?: string | null
+          salon_id: string
+          service_id?: string | null
+          status?: Database["public"]["Enums"]["appointment_status"]
+        }
+        Update: {
+          appointment_datetime?: string
+          barber_id?: string | null
+          created_at?: string
+          customer_id?: string | null
+          duration_minutes?: number
+          id?: string
+          notes?: string | null
+          salon_id?: string
+          service_id?: string | null
+          status?: Database["public"]["Enums"]["appointment_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "appointments_barber_id_fkey"
+            columns: ["barber_id"]
+            isOneToOne: false
+            referencedRelation: "barbers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "appointments_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "appointments_salon_id_fkey"
+            columns: ["salon_id"]
+            isOneToOne: false
+            referencedRelation: "salons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "appointments_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: false
+            referencedRelation: "services"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      barbers: {
+        Row: {
+          created_at: string
+          id: string
+          is_active: boolean
+          name: string
+          name_ar: string | null
+          photo_url: string | null
+          profile_id: string | null
+          salon_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name: string
+          name_ar?: string | null
+          photo_url?: string | null
+          profile_id?: string | null
+          salon_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          name?: string
+          name_ar?: string | null
+          photo_url?: string | null
+          profile_id?: string | null
+          salon_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "barbers_profile_id_fkey"
+            columns: ["profile_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "barbers_salon_id_fkey"
+            columns: ["salon_id"]
+            isOneToOne: false
+            referencedRelation: "salons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       notifications: {
         Row: {
-          id: string;
-          user_id: string;
-          title: string;
-          message: string;
-          type: "booking_confirmed" | "appointment_reminder" | "queue_called" | "promo" | "system";
-          channel: "in_app" | "sms" | "push";
-          is_read: boolean;
-          sent_at: string;
-        };
+          channel: Database["public"]["Enums"]["notification_channel"]
+          id: string
+          is_read: boolean
+          message: string
+          sent_at: string
+          title: string
+          type: Database["public"]["Enums"]["notification_type"]
+          user_id: string
+        }
+        Insert: {
+          channel?: Database["public"]["Enums"]["notification_channel"]
+          id?: string
+          is_read?: boolean
+          message: string
+          sent_at?: string
+          title: string
+          type: Database["public"]["Enums"]["notification_type"]
+          user_id: string
+        }
         Update: {
-          is_read?: boolean;
-        };
-      };
+          channel?: Database["public"]["Enums"]["notification_channel"]
+          id?: string
+          is_read?: boolean
+          message?: string
+          sent_at?: string
+          title?: string
+          type?: Database["public"]["Enums"]["notification_type"]
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "notifications_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      platform_settings: {
+        Row: {
+          key: string
+          updated_at: string
+          value: Json
+        }
+        Insert: {
+          key: string
+          updated_at?: string
+          value: Json
+        }
+        Update: {
+          key?: string
+          updated_at?: string
+          value?: Json
+        }
+        Relationships: []
+      }
+      profiles: {
+        Row: {
+          avatar_url: string | null
+          created_at: string
+          full_name: string | null
+          id: string
+          language: Database["public"]["Enums"]["language_code"]
+          phone: string | null
+          role: Database["public"]["Enums"]["user_role"]
+        }
+        Insert: {
+          avatar_url?: string | null
+          created_at?: string
+          full_name?: string | null
+          id: string
+          language?: Database["public"]["Enums"]["language_code"]
+          phone?: string | null
+          role?: Database["public"]["Enums"]["user_role"]
+        }
+        Update: {
+          avatar_url?: string | null
+          created_at?: string
+          full_name?: string | null
+          id?: string
+          language?: Database["public"]["Enums"]["language_code"]
+          phone?: string | null
+          role?: Database["public"]["Enums"]["user_role"]
+        }
+        Relationships: []
+      }
+      queue_entries: {
+        Row: {
+          barber_id: string | null
+          called_at: string | null
+          completed_at: string | null
+          customer_id: string | null
+          customer_name: string | null
+          customer_phone: string | null
+          id: string
+          joined_at: string
+          position: number
+          queue_date: string
+          salon_id: string
+          status: Database["public"]["Enums"]["queue_status"]
+        }
+        Insert: {
+          barber_id?: string | null
+          called_at?: string | null
+          completed_at?: string | null
+          customer_id?: string | null
+          customer_name?: string | null
+          customer_phone?: string | null
+          id?: string
+          joined_at?: string
+          position?: number
+          queue_date?: string
+          salon_id: string
+          status?: Database["public"]["Enums"]["queue_status"]
+        }
+        Update: {
+          barber_id?: string | null
+          called_at?: string | null
+          completed_at?: string | null
+          customer_id?: string | null
+          customer_name?: string | null
+          customer_phone?: string | null
+          id?: string
+          joined_at?: string
+          position?: number
+          queue_date?: string
+          salon_id?: string
+          status?: Database["public"]["Enums"]["queue_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "queue_entries_barber_id_fkey"
+            columns: ["barber_id"]
+            isOneToOne: false
+            referencedRelation: "barbers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "queue_entries_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "queue_entries_salon_id_fkey"
+            columns: ["salon_id"]
+            isOneToOne: false
+            referencedRelation: "salons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       reviews: {
         Row: {
-          id: string;
-          salon_id: string;
-          customer_id: string;
-          barber_id: string | null;
-          booking_id: string;
-          booking_type: "queue" | "appointment";
-          rating: number;
-          comment: string | null;
-          barber_reply: string | null;
-          created_at: string;
-        };
-      };
-    };
-    Enums: {};
-  };
-};
+          barber_id: string | null
+          barber_reply: string | null
+          booking_id: string
+          booking_type: Database["public"]["Enums"]["booking_type"]
+          comment: string | null
+          created_at: string
+          customer_id: string
+          id: string
+          rating: number
+          salon_id: string
+        }
+        Insert: {
+          barber_id?: string | null
+          barber_reply?: string | null
+          booking_id: string
+          booking_type: Database["public"]["Enums"]["booking_type"]
+          comment?: string | null
+          created_at?: string
+          customer_id: string
+          id?: string
+          rating: number
+          salon_id: string
+        }
+        Update: {
+          barber_id?: string | null
+          barber_reply?: string | null
+          booking_id?: string
+          booking_type?: Database["public"]["Enums"]["booking_type"]
+          comment?: string | null
+          created_at?: string
+          customer_id?: string
+          id?: string
+          rating?: number
+          salon_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "reviews_barber_id_fkey"
+            columns: ["barber_id"]
+            isOneToOne: false
+            referencedRelation: "barbers"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reviews_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "reviews_salon_id_fkey"
+            columns: ["salon_id"]
+            isOneToOne: false
+            referencedRelation: "salons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      salons: {
+        Row: {
+          address: string | null
+          city: string | null
+          cover_image: string | null
+          created_at: string
+          description: string | null
+          id: string
+          is_active: boolean
+          lat: number | null
+          lng: number | null
+          name: string
+          name_ar: string | null
+          name_fr: string | null
+          owner_id: string
+          photos: string[] | null
+          rating: number
+          slug: string
+          subscription_ends_at: string | null
+          subscription_plan: Database["public"]["Enums"]["subscription_plan"]
+          total_reviews: number
+          trial_ends_at: string | null
+          wilaya: string | null
+          working_hours: Json | null
+        }
+        Insert: {
+          address?: string | null
+          city?: string | null
+          cover_image?: string | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          lat?: number | null
+          lng?: number | null
+          name: string
+          name_ar?: string | null
+          name_fr?: string | null
+          owner_id: string
+          photos?: string[] | null
+          rating?: number
+          slug: string
+          subscription_ends_at?: string | null
+          subscription_plan?: Database["public"]["Enums"]["subscription_plan"]
+          total_reviews?: number
+          trial_ends_at?: string | null
+          wilaya?: string | null
+          working_hours?: Json | null
+        }
+        Update: {
+          address?: string | null
+          city?: string | null
+          cover_image?: string | null
+          created_at?: string
+          description?: string | null
+          id?: string
+          is_active?: boolean
+          lat?: number | null
+          lng?: number | null
+          name?: string
+          name_ar?: string | null
+          name_fr?: string | null
+          owner_id?: string
+          photos?: string[] | null
+          rating?: number
+          slug?: string
+          subscription_ends_at?: string | null
+          subscription_plan?: Database["public"]["Enums"]["subscription_plan"]
+          total_reviews?: number
+          trial_ends_at?: string | null
+          wilaya?: string | null
+          working_hours?: Json | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "salons_owner_id_fkey"
+            columns: ["owner_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      services: {
+        Row: {
+          created_at: string
+          duration_minutes: number
+          id: string
+          is_active: boolean
+          name_ar: string
+          name_en: string | null
+          name_fr: string | null
+          price: number
+          salon_id: string
+        }
+        Insert: {
+          created_at?: string
+          duration_minutes?: number
+          id?: string
+          is_active?: boolean
+          name_ar: string
+          name_en?: string | null
+          name_fr?: string | null
+          price?: number
+          salon_id: string
+        }
+        Update: {
+          created_at?: string
+          duration_minutes?: number
+          id?: string
+          is_active?: boolean
+          name_ar?: string
+          name_en?: string | null
+          name_fr?: string | null
+          price?: number
+          salon_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "services_salon_id_fkey"
+            columns: ["salon_id"]
+            isOneToOne: false
+            referencedRelation: "salons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      subscriptions: {
+        Row: {
+          billing_cycle: Database["public"]["Enums"]["billing_cycle"]
+          chargily_payment_id: string | null
+          ends_at: string | null
+          id: string
+          plan: Database["public"]["Enums"]["subscription_plan"]
+          price_dzd: number
+          salon_id: string
+          started_at: string
+          status: Database["public"]["Enums"]["subscription_status"]
+        }
+        Insert: {
+          billing_cycle: Database["public"]["Enums"]["billing_cycle"]
+          chargily_payment_id?: string | null
+          ends_at?: string | null
+          id?: string
+          plan: Database["public"]["Enums"]["subscription_plan"]
+          price_dzd: number
+          salon_id: string
+          started_at?: string
+          status?: Database["public"]["Enums"]["subscription_status"]
+        }
+        Update: {
+          billing_cycle?: Database["public"]["Enums"]["billing_cycle"]
+          chargily_payment_id?: string | null
+          ends_at?: string | null
+          id?: string
+          plan?: Database["public"]["Enums"]["subscription_plan"]
+          price_dzd?: number
+          salon_id?: string
+          started_at?: string
+          status?: Database["public"]["Enums"]["subscription_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "subscriptions_salon_id_fkey"
+            columns: ["salon_id"]
+            isOneToOne: false
+            referencedRelation: "salons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+    }
+    Views: {
+      queue_salon_summary: {
+        Row: {
+          in_progress_count: number | null
+          min_position: number | null
+          queue_date: string | null
+          salon_id: string | null
+          waiting_count: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "queue_entries_salon_id_fkey"
+            columns: ["salon_id"]
+            isOneToOne: false
+            referencedRelation: "salons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+    }
+    Functions: {
+      get_my_role: {
+        Args: never
+        Returns: Database["public"]["Enums"]["user_role"]
+      }
+      is_barber_for_salon: { Args: { salon_uuid: string }; Returns: boolean }
+      is_salon_owner: { Args: { salon_uuid: string }; Returns: boolean }
+      promote_self_to_barber: { Args: Record<PropertyKey, never>; Returns: void }
+      advance_queue: { Args: { p_salon_id: string; p_current_id: string }; Returns: void }
+    }
+    Enums: {
+      appointment_status:
+        | "pending"
+        | "confirmed"
+        | "completed"
+        | "cancelled"
+        | "no_show"
+      billing_cycle: "monthly" | "yearly"
+      booking_type: "queue" | "appointment"
+      language_code: "ar" | "fr" | "en"
+      notification_channel: "whatsapp" | "sms" | "push" | "in_app"
+      notification_type:
+        | "queue_turn"
+        | "appointment_reminder"
+        | "booking_confirmed"
+        | "promo"
+      queue_status: "waiting" | "in_progress" | "done" | "cancelled" | "no_show"
+      subscription_plan: "trial" | "basic" | "pro" | "premium"
+      subscription_status: "active" | "expired" | "cancelled"
+      user_role: "customer" | "barber" | "admin"
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}
+
+type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])
+    ? (DefaultSchema["Tables"] &
+        DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+        Row: infer R
+      }
+      ? R
+      : never
+    : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Insert: infer I
+      }
+      ? I
+      : never
+    : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never,
+> = DefaultSchemaTableNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+    ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+        Update: infer U
+      }
+      ? U
+      : never
+    : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never,
+> = DefaultSchemaEnumNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+    ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+    : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never,
+> = PublicCompositeTypeNameOrOptions extends {
+  schema: keyof DatabaseWithoutInternals
+}
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+    ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+    : never
+
+export const Constants = {
+  public: {
+    Enums: {
+      appointment_status: [
+        "pending",
+        "confirmed",
+        "completed",
+        "cancelled",
+        "no_show",
+      ],
+      billing_cycle: ["monthly", "yearly"],
+      booking_type: ["queue", "appointment"],
+      language_code: ["ar", "fr", "en"],
+      notification_channel: ["whatsapp", "sms", "push", "in_app"],
+      notification_type: [
+        "queue_turn",
+        "appointment_reminder",
+        "booking_confirmed",
+        "promo",
+      ],
+      queue_status: ["waiting", "in_progress", "done", "cancelled", "no_show"],
+      subscription_plan: ["trial", "basic", "pro", "premium"],
+      subscription_status: ["active", "expired", "cancelled"],
+      user_role: ["customer", "barber", "admin"],
+    },
+  },
+} as const
+
 
 export type Profile = Database["public"]["Tables"]["profiles"]["Row"];
 export type Salon = Database["public"]["Tables"]["salons"]["Row"];

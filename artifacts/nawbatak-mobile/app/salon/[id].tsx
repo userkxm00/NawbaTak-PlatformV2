@@ -31,9 +31,10 @@ export default function SalonDetailScreen() {
         supabase.from("services").select("*").eq("salon_id", id!).eq("is_active", true),
         supabase.from("barbers").select("*").eq("salon_id", id!).eq("is_active", true),
         supabase.from("reviews").select("*, profiles(full_name)").eq("salon_id", id!).order("created_at", { ascending: false }).limit(10),
-        supabase.from("queue_entries").select("id", { count: "exact" }).eq("salon_id", id!).in("status", ["waiting", "called", "serving"]).eq("queue_date", new Date().toISOString().slice(0, 10)),
+        supabase.from("queue_entries").select("*", { count: "exact", head: true }).eq("salon_id", id!).in("status", ["waiting", "in_progress"] as const).eq("queue_date", new Date().toISOString().slice(0, 10)),
       ]);
-      return { salon: salon as Salon, services: (services ?? []) as Service[], barbers: (barbers ?? []) as Barber[], reviews: (reviews ?? []) as (Review & { profiles?: { full_name: string | null } | null })[], queueCount: queue?.length ?? 0 };
+      if (!salon) throw new Error("Salon not found");
+      return { salon: salon as unknown as Salon, services: (services ?? []) as Service[], barbers: (barbers ?? []) as Barber[], reviews: (reviews ?? []) as unknown as (Review & { profiles?: { full_name: string | null } | null })[], queueCount: (queue as unknown as { length: number } | null)?.length ?? 0 };
     },
     enabled: !!id,
   });

@@ -42,7 +42,7 @@ export default function ProfileScreen() {
   const handleSave = async () => {
     if (!user) return;
     setSaving(true);
-    await supabase.from("profiles").update({ full_name: name.trim(), phone: phone.trim() }).eq("id", user.id);
+    await supabase.from("profiles").update({ full_name: name.trim(), phone: phone.trim() } as { full_name: string; phone: string }).eq("id", user.id);
     await refreshProfile();
     setSaving(false);
     setEditing(false);

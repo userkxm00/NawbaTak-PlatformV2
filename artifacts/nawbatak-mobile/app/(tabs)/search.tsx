@@ -32,7 +32,7 @@ export default function SearchScreen() {
       let q = supabase.from("salons").select("*").eq("is_active", true).order("rating", { ascending: false });
       if (search.trim()) q = q.or(`name.ilike.%${search.trim()}%,name_ar.ilike.%${search.trim()}%`);
       if (selectedWilaya) q = q.eq("wilaya", selectedWilaya);
-      if (selectedPlan !== "all") q = q.eq("subscription_plan", selectedPlan);
+      if (selectedPlan !== "all") q = q.eq("subscription_plan", selectedPlan as "trial" | "basic" | "pro" | "premium");
       const { data } = await q.limit(30);
       return (data ?? []) as Salon[];
     },

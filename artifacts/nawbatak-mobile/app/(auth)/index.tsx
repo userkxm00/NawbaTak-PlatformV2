@@ -70,8 +70,8 @@ export default function AuthScreen() {
       await supabase.from("profiles").upsert({
         id: data.user.id,
         phone: fullPhone,
-        role: "customer",
-        language: "ar",
+        role: "customer" as const,
+        language: "ar" as const,
       }, { onConflict: "id" });
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -146,7 +146,6 @@ export default function AuthScreen() {
                     placeholderTextColor={COLORS.textMuted}
                     autoFocus
                     textAlign="center"
-                    letterSpacing={12}
                   />
                   {error && <Text style={styles.error}>{error}</Text>}
                   <TouchableOpacity

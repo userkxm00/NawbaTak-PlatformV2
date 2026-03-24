@@ -99,8 +99,8 @@ export default function AppointmentBookingScreen() {
       service_id: selectedService?.id ?? null,
       appointment_datetime: dt.toISOString(),
       duration_minutes: selectedService?.duration_minutes ?? 30,
-      status: "pending",
-    } as Record<string, unknown>);
+      status: "pending" as const,
+    });
 
     setSubmitting(false);
     if (!error) {

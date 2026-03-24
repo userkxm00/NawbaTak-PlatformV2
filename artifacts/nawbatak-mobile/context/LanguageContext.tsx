@@ -208,12 +208,22 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     AsyncStorage.getItem("nawbatak_lang").then((stored) => {
       if (stored === "ar" || stored === "fr" || stored === "en") {
         setLangState(stored);
+        const shouldBeRTL = stored === "ar";
+        if (I18nManager.isRTL !== shouldBeRTL) {
+          I18nManager.forceRTL(shouldBeRTL);
+        }
+      } else {
+        I18nManager.forceRTL(true);
       }
     });
   }, []);
 
   const setLang = async (l: Lang) => {
     await AsyncStorage.setItem("nawbatak_lang", l);
+    const shouldBeRTL = l === "ar";
+    if (I18nManager.isRTL !== shouldBeRTL) {
+      I18nManager.forceRTL(shouldBeRTL);
+    }
     setLangState(l);
   };
 

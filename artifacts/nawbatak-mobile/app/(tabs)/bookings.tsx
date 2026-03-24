@@ -1,10 +1,11 @@
-import React, { useState, useCallback } from "react";
+import React, { useRef, useState, useCallback } from "react";
 import {
   View, Text, FlatList, TouchableOpacity, StyleSheet,
-  RefreshControl, Platform, ActivityIndicator,
+  RefreshControl, Platform, ActivityIndicator, Alert,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Swipeable, GestureHandlerRootView } from "react-native-gesture-handler";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "@/lib/supabase";
@@ -18,19 +19,17 @@ type BookingItem =
   | { kind: "queue"; data: QueueEntry & { salons?: { name: string; name_ar: string | null } | null } }
   | { kind: "appointment"; data: Appointment & { salons?: { name: string; name_ar: string | null } | null; services?: { name_ar: string } | null } };
 
-const QUEUE_ACTIVE = ["waiting", "called", "serving"];
-const QUEUE_DONE = ["done"];
-const QUEUE_CANCELLED = ["skipped"];
-const APPT_ACTIVE = ["pending", "confirmed"];
-const APPT_DONE = ["completed"];
-const APPT_CANCELLED = ["cancelled", "no_show"];
+const QUEUE_ACTIVE = ["waiting", "in_progress"] as const;
+const QUEUE_DONE = ["done"] as const;
+const QUEUE_CANCELLED = ["cancelled", "no_show"] as const;
+const APPT_ACTIVE = ["pending", "confirmed"] as const;
+const APPT_DONE = ["completed"] as const;
+const APPT_CANCELLED = ["cancelled", "no_show"] as const;
 
 const STATUS_LABEL: Record<string, string> = {
   waiting: "في الانتظار",
-  called: "تم الاستدعاء",
-  serving: "جارٍ التقديم",
+  in_progress: "جارٍ التقديم",
   done: "مكتمل",
-  skipped: "تم التخطي",
   pending: "قيد الانتظار",
   confirmed: "مؤكد",
   completed: "مكتمل",
@@ -39,10 +38,8 @@ const STATUS_LABEL: Record<string, string> = {
 };
 const STATUS_COLOR: Record<string, string> = {
   waiting: "#60A5FA",
-  called: COLORS.gold,
-  serving: "#4ADE80",
+  in_progress: "#4ADE80",
   done: COLORS.textMuted,
-  skipped: COLORS.error,
   pending: "#60A5FA",
   confirmed: "#4ADE80",
   completed: COLORS.textMuted,
@@ -73,8 +70,8 @@ export default function BookingsScreen() {
         supabase.from("appointments").select("*, salons(name, name_ar), services(name_ar)").eq("customer_id", user.id).in("status", aStatuses).order("appointment_datetime", { ascending: false }).limit(30),
       ]);
 
-      const qItems: BookingItem[] = (queues ?? []).map(d => ({ kind: "queue", data: d as BookingItem["data"] & { kind: "queue" } }));
-      const aItems: BookingItem[] = (appts ?? []).map(d => ({ kind: "appointment", data: d as BookingItem["data"] & { kind: "appointment" } }));
+      const qItems: BookingItem[] = (queues ?? []).map(d => ({ kind: "queue" as const, data: d as unknown as QueueEntry & { salons?: { name: string; name_ar: string | null } | null } }));
+      const aItems: BookingItem[] = (appts ?? []).map(d => ({ kind: "appointment" as const, data: d as unknown as Appointment & { salons?: { name: string; name_ar: string | null } | null; services?: { name_ar: string } | null } }));
       return [...qItems, ...aItems].sort((a, b) => {
         const da = a.kind === "queue" ? (a.data as QueueEntry).joined_at : (a.data as Appointment).appointment_datetime;
         const db = b.kind === "queue" ? (b.data as QueueEntry).joined_at : (b.data as Appointment).appointment_datetime;
@@ -84,43 +81,78 @@ export default function BookingsScreen() {
     enabled: !!user,
   });
 
+  const cancelMutation = useMutation({
+    mutationFn: async ({ kind, id }: { kind: "queue" | "appointment"; id: string }) => {
+      if (kind === "queue") {
+        await supabase.from("queue_entries").update({ status: "cancelled" } as const).eq("id", id);
+      } else {
+        await supabase.from("appointments").update({ status: "cancelled" } as const).eq("id", id);
+      }
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["bookings"] }),
+  });
+
+  const handleCancel = (kind: "queue" | "appointment", id: string) => {
+    Alert.alert("إلغاء الحجز", "هل أنت متأكد من إلغاء هذا الحجز؟", [
+      { text: "لا", style: "cancel" },
+      { text: "نعم، إلغاء", style: "destructive", onPress: () => cancelMutation.mutate({ kind, id }) },
+    ]);
+  };
+
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
     await queryClient.invalidateQueries({ queryKey: ["bookings"] });
     setRefreshing(false);
   }, [queryClient]);
 
+  const renderRightActions = (kind: "queue" | "appointment", id: string) => (
+    <TouchableOpacity
+      style={styles.swipeAction}
+      onPress={() => handleCancel(kind, id)}
+      activeOpacity={0.8}
+    >
+      <Ionicons name="trash-outline" size={20} color="#fff" />
+      <Text style={styles.swipeActionText}>إلغاء</Text>
+    </TouchableOpacity>
+  );
+
   const renderItem = ({ item }: { item: BookingItem }) => {
     if (item.kind === "queue") {
       const q = item.data as QueueEntry & { salons?: { name: string; name_ar: string | null } | null };
       const salonName = lang === "ar" ? (q.salons?.name_ar ?? q.salons?.name ?? "—") : (q.salons?.name ?? "—");
       return (
-        <TouchableOpacity style={styles.card} activeOpacity={0.85}
-          onPress={() => filter === "active" ? router.push({ pathname: "/queue-tracker", params: { entryId: q.id, salonId: q.salon_id } }) : undefined}>
-          <View style={styles.cardHeader}>
-            <View style={styles.kindBadge}>
-              <Ionicons name="people-outline" size={12} color={COLORS.gold} />
-              <Text style={styles.kindText}>طابور</Text>
+        <Swipeable
+          renderRightActions={filter === "active" ? () => renderRightActions("queue", q.id) : undefined}
+          overshootRight={false}
+          friction={2}
+        >
+          <TouchableOpacity style={styles.card} activeOpacity={0.85}
+            onPress={() => filter === "active" ? router.push({ pathname: "/queue-tracker", params: { entryId: q.id, salonId: q.salon_id } }) : undefined}>
+            <View style={styles.cardHeader}>
+              <View style={styles.kindBadge}>
+                <Ionicons name="people-outline" size={12} color={COLORS.gold} />
+                <Text style={styles.kindText}>طابور</Text>
+              </View>
+              <View style={[styles.statusBadge, { backgroundColor: `${STATUS_COLOR[q.status]}20` }]}>
+                <Text style={[styles.statusText, { color: STATUS_COLOR[q.status] }]}>{STATUS_LABEL[q.status]}</Text>
+              </View>
             </View>
-            <View style={[styles.statusBadge, { backgroundColor: `${STATUS_COLOR[q.status]}20` }]}>
-              <Text style={[styles.statusText, { color: STATUS_COLOR[q.status] }]}>{STATUS_LABEL[q.status]}</Text>
+            <Text style={styles.salonName}>{salonName}</Text>
+            <View style={styles.cardMeta}>
+              <View style={styles.metaItem}>
+                <Ionicons name="ticket-outline" size={13} color={COLORS.textMuted} />
+                <Text style={styles.metaText}>رقم {q.position}</Text>
+              </View>
+              <Text style={styles.metaDate}>{new Date(q.joined_at).toLocaleDateString("ar-DZ")}</Text>
             </View>
-          </View>
-          <Text style={styles.salonName}>{salonName}</Text>
-          <View style={styles.cardMeta}>
-            <View style={styles.metaItem}>
-              <Ionicons name="ticket-outline" size={13} color={COLORS.textMuted} />
-              <Text style={styles.metaText}>رقم {q.position}</Text>
-            </View>
-            <Text style={styles.metaDate}>{new Date(q.joined_at).toLocaleDateString("ar-DZ")}</Text>
-          </View>
-          {filter === "active" && (
-            <View style={styles.trackBtn}>
-              <Ionicons name="navigate-outline" size={14} color={COLORS.gold} />
-              <Text style={styles.trackBtnText}>{t("trackQueue")}</Text>
-            </View>
-          )}
-        </TouchableOpacity>
+            {filter === "active" && (
+              <View style={styles.trackBtn}>
+                <Ionicons name="navigate-outline" size={14} color={COLORS.gold} />
+                <Text style={styles.trackBtnText}>{t("trackQueue")}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
+        </Swipeable>
       );
     }
 
@@ -128,32 +160,39 @@ export default function BookingsScreen() {
     const salonName = lang === "ar" ? (a.salons?.name_ar ?? a.salons?.name ?? "—") : (a.salons?.name ?? "—");
     const dt = new Date(a.appointment_datetime);
     return (
-      <TouchableOpacity style={styles.card} activeOpacity={0.85}>
-        <View style={styles.cardHeader}>
-          <View style={[styles.kindBadge, { backgroundColor: "rgba(96,165,250,0.12)", borderColor: "rgba(96,165,250,0.3)" }]}>
-            <Ionicons name="calendar-outline" size={12} color="#60A5FA" />
-            <Text style={[styles.kindText, { color: "#60A5FA" }]}>موعد</Text>
+      <Swipeable
+        renderRightActions={filter === "active" ? () => renderRightActions("appointment", a.id) : undefined}
+        overshootRight={false}
+        friction={2}
+      >
+        <TouchableOpacity style={styles.card} activeOpacity={0.85}>
+          <View style={styles.cardHeader}>
+            <View style={[styles.kindBadge, { backgroundColor: "rgba(96,165,250,0.12)", borderColor: "rgba(96,165,250,0.3)" }]}>
+              <Ionicons name="calendar-outline" size={12} color="#60A5FA" />
+              <Text style={[styles.kindText, { color: "#60A5FA" }]}>موعد</Text>
+            </View>
+            <View style={[styles.statusBadge, { backgroundColor: `${STATUS_COLOR[a.status]}20` }]}>
+              <Text style={[styles.statusText, { color: STATUS_COLOR[a.status] }]}>{STATUS_LABEL[a.status]}</Text>
+            </View>
           </View>
-          <View style={[styles.statusBadge, { backgroundColor: `${STATUS_COLOR[a.status]}20` }]}>
-            <Text style={[styles.statusText, { color: STATUS_COLOR[a.status] }]}>{STATUS_LABEL[a.status]}</Text>
+          <Text style={styles.salonName}>{salonName}</Text>
+          {a.services && <Text style={styles.serviceName}>{a.services.name_ar}</Text>}
+          <View style={styles.cardMeta}>
+            <View style={styles.metaItem}>
+              <Ionicons name="time-outline" size={13} color={COLORS.textMuted} />
+              <Text style={styles.metaText}>{a.duration_minutes} دقيقة</Text>
+            </View>
+            <Text style={styles.metaDate}>
+              {dt.toLocaleDateString("ar-DZ")} {dt.toLocaleTimeString("ar-DZ", { hour: "2-digit", minute: "2-digit" })}
+            </Text>
           </View>
-        </View>
-        <Text style={styles.salonName}>{salonName}</Text>
-        {a.services && <Text style={styles.serviceName}>{a.services.name_ar}</Text>}
-        <View style={styles.cardMeta}>
-          <View style={styles.metaItem}>
-            <Ionicons name="time-outline" size={13} color={COLORS.textMuted} />
-            <Text style={styles.metaText}>{a.duration_minutes} دقيقة</Text>
-          </View>
-          <Text style={styles.metaDate}>
-            {dt.toLocaleDateString("ar-DZ")} {dt.toLocaleTimeString("ar-DZ", { hour: "2-digit", minute: "2-digit" })}
-          </Text>
-        </View>
-      </TouchableOpacity>
+        </TouchableOpacity>
+      </Swipeable>
     );
   };
 
   return (
+    <GestureHandlerRootView style={{ flex: 1 }}>
     <View style={[styles.container]}>
       <View style={[styles.header, { paddingTop: topPad + 16 }]}>
         <Text style={styles.title}>{t("bookings")}</Text>
@@ -189,6 +228,7 @@ export default function BookingsScreen() {
         />
       )}
     </View>
+    </GestureHandlerRootView>
   );
 }
 
@@ -273,4 +313,14 @@ const styles = StyleSheet.create({
   trackBtnText: { fontFamily: "Tajawal_700Bold", fontSize: 14, color: COLORS.gold },
   emptyState: { alignItems: "center", paddingVertical: 80, gap: 12 },
   emptyText: { fontFamily: "Tajawal_400Regular", fontSize: 14, color: COLORS.textMuted },
+  swipeAction: {
+    backgroundColor: COLORS.error,
+    justifyContent: "center",
+    alignItems: "center",
+    width: 80,
+    marginVertical: 0,
+    borderRadius: 16,
+    gap: 4,
+  },
+  swipeActionText: { fontFamily: "Tajawal_700Bold", fontSize: 11, color: "#fff" },
 });

@@ -51,13 +51,13 @@ export default function NotificationsScreen() {
   }, [user, queryClient]);
 
   const markRead = async (id: string) => {
-    await supabase.from("notifications").update({ is_read: true }).eq("id", id);
+    await supabase.from("notifications").update({ is_read: true } as { is_read: boolean }).eq("id", id);
     queryClient.invalidateQueries({ queryKey: ["notifications"] });
   };
 
   const markAllRead = async () => {
     if (!user) return;
-    await supabase.from("notifications").update({ is_read: true }).eq("user_id", user.id).eq("is_read", false);
+    await supabase.from("notifications").update({ is_read: true } as { is_read: boolean }).eq("user_id", user.id).eq("is_read", false);
     queryClient.invalidateQueries({ queryKey: ["notifications"] });
   };
 
