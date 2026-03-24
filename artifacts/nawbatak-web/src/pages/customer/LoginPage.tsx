@@ -37,14 +37,30 @@ export function CustomerLoginPage() {
     setLoading(true);
     setError(null);
     const formatted = formatPhone(phone);
-    const { error: err } = await supabase.auth.verifyOtp({
+    const { data, error: err } = await supabase.auth.verifyOtp({
       phone: formatted,
       token: otp,
       type: "sms",
     });
+    if (err) { setLoading(false); setError(err.message); return; }
+    if (data.user) {
+      const { data: profile } = await supabase.from("profiles").select("role").eq("id", data.user.id).single();
+      const role = profile?.role ?? "customer";
+      if (role === "barber" || role === "admin") {
+        const { data: barberRec } = await supabase.from("barbers").select("id").eq("profile_id", data.user.id).single();
+        const { data: ownedSalon } = await supabase.from("salons").select("id").eq("owner_id", data.user.id).single();
+        if (!barberRec && !ownedSalon) {
+          navigate("/dashboard/onboarding");
+        } else {
+          navigate("/dashboard/home");
+        }
+      } else {
+        navigate("/app");
+      }
+    } else {
+      navigate("/app");
+    }
     setLoading(false);
-    if (err) { setError(err.message); return; }
-    navigate("/app");
   };
 
   return (

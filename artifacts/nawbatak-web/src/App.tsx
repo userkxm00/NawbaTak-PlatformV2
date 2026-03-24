@@ -80,8 +80,21 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 
 function DashboardRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
-  if (loading) return <Spinner />;
+  const [role, setRole] = useState<string | null>(null);
+  const [roleLoading, setRoleLoading] = useState(true);
+
+  useEffect(() => {
+    if (!user) { setRoleLoading(false); return; }
+    import("./lib/supabase").then(({ supabase }) => {
+      supabase.from("profiles").select("role").eq("id", user.id).single()
+        .then(({ data }) => { setRole(data?.role ?? null); setRoleLoading(false); });
+    });
+  }, [user]);
+
+  if (loading || roleLoading) return <Spinner />;
   if (!user) return <Redirect to="/login" />;
+  if (role !== "barber" && role !== "admin") return <Redirect to="/app" />;
+
   return (
     <DashboardProvider>
       {children}

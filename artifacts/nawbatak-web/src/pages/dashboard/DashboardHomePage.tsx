@@ -14,7 +14,7 @@ interface Stats {
   customersToday: number;
   earningsToday: number;
   avgRating: number;
-  waitingNow: number;
+  avgWaitMinutes: number;
 }
 
 function StatCard({ icon, label, value, color }: { icon: string; label: string; value: string | number; color?: string }) {
@@ -36,7 +36,7 @@ function StatCard({ icon, label, value, color }: { icon: string; label: string; 
 
 export function DashboardHomePage() {
   const { salonId } = useDashboard();
-  const [stats, setStats] = useState<Stats>({ customersToday: 0, earningsToday: 0, avgRating: 0, waitingNow: 0 });
+  const [stats, setStats] = useState<Stats>({ customersToday: 0, earningsToday: 0, avgRating: 0, avgWaitMinutes: 0 });
   const [queue, setQueue] = useState<QueueEntry[]>([]);
   const [appointments, setAppointments] = useState<(Database["public"]["Tables"]["appointments"]["Row"] & { services?: { name_ar: string } | null; profiles?: { full_name: string | null } | null })[]>([]);
 
@@ -51,11 +51,20 @@ export function DashboardHomePage() {
     ]);
 
     const entries = queueRes.data ?? [];
+    const doneEntries = entries.filter(e => e.status === "done" && e.completed_at);
+    const avgWait = doneEntries.length > 0
+      ? Math.round(
+          doneEntries.reduce((sum, e) => {
+            const waited = (new Date(e.completed_at!).getTime() - new Date(e.joined_at).getTime()) / 60000;
+            return sum + waited;
+          }, 0) / doneEntries.length
+        )
+      : 0;
     setStats({
       customersToday: entries.filter(e => e.status === "done" || e.status === "in_progress").length,
       earningsToday: entries.filter(e => e.status === "done").length * 400,
       avgRating: salonsRes.data?.rating ?? 0,
-      waitingNow: entries.filter(e => e.status === "waiting" || e.status === "in_progress").length,
+      avgWaitMinutes: avgWait,
     });
 
     setQueue(
@@ -108,7 +117,7 @@ export function DashboardHomePage() {
           <StatCard icon="👤" label="عملاء اليوم" value={stats.customersToday} color="var(--gold)" />
           <StatCard icon="💰" label="أرباح اليوم (تقديري)" value={`${stats.earningsToday.toLocaleString()} د.ج`} color="#4ade80" />
           <StatCard icon="⭐" label="متوسط التقييم" value={stats.avgRating.toFixed(1)} color="#F0C060" />
-          <StatCard icon="⏳" label="في الطابور الآن" value={stats.waitingNow} color="#60a5fa" />
+          <StatCard icon="⏱" label="متوسط وقت الانتظار" value={stats.avgWaitMinutes > 0 ? `${stats.avgWaitMinutes} دق` : "—"} color="#60a5fa" />
         </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "20px" }}>
