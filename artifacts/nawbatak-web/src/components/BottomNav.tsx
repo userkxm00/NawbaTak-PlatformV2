@@ -1,0 +1,54 @@
+import { useTranslation } from "react-i18next";
+import { useState, useEffect } from "react";
+
+const tabs = [
+  { icon: "🏠", labelKey: "nav.home", id: null },
+  { icon: "✨", labelKey: "nav.features", id: "features" },
+  { icon: "💰", labelKey: "nav.pricing", id: "pricing" },
+  { icon: "👤", labelKey: "nav.login", id: null },
+];
+
+export function BottomNav() {
+  const { t } = useTranslation();
+  const [active, setActive] = useState(0);
+
+  const handleTab = (i: number, id: string | null) => {
+    setActive(i);
+    if (id) {
+      document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+    } else if (i === 0) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
+  return (
+    <nav style={{
+      position: "fixed",
+      bottom: 0, left: 0, right: 0,
+      height: "72px",
+      background: "rgba(15,15,20,0.94)",
+      backdropFilter: "blur(20px)",
+      borderTop: "1px solid var(--border-gold)",
+      display: "grid",
+      gridTemplateColumns: `repeat(${tabs.length}, 1fr)`,
+      zIndex: 100,
+    }}>
+      {tabs.map((tab, i) => (
+        <button
+          key={tab.labelKey}
+          onClick={() => handleTab(i, tab.id)}
+          style={{
+            background: "none", border: "none", cursor: "pointer",
+            display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
+            gap: "4px", color: active === i ? "var(--gold)" : "var(--text-muted)",
+            fontSize: "0.65rem", fontWeight: active === i ? 700 : 400,
+            transition: "color 0.2s",
+          }}
+        >
+          <span style={{ fontSize: "1.3rem" }}>{tab.icon}</span>
+          <span>{t(tab.labelKey)}</span>
+        </button>
+      ))}
+    </nav>
+  );
+}
