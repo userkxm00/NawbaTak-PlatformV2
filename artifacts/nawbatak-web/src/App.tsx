@@ -12,6 +12,7 @@ import { CTA } from "./components/CTA";
 import { Footer } from "./components/Footer";
 import { BottomNav } from "./components/BottomNav";
 import { LoginPage } from "./pages/Login";
+import { MobileLangSwitcher } from "./components/MobileLangSwitcher";
 
 type Page = "home" | "login";
 
@@ -77,6 +78,7 @@ function App() {
             </main>
             <Footer />
             {isMobile && <BottomNav onLoginClick={() => setPage("login")} />}
+            {isMobile && <MobileLangSwitcher />}
           </>
         )}
       </div>

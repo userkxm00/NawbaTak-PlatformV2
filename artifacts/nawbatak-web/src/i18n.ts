@@ -130,6 +130,10 @@ const ar = {
     terms: "شروط الاستخدام",
     rights: "جميع الحقوق محفوظة",
     madeIn: "صُنع بـ ❤️ في الجزائر",
+    downloadOnAppStore: "حمّل من",
+    appStore: "App Store",
+    getItOn: "احصل عليه من",
+    googlePlay: "Google Play",
   },
 };
 
@@ -262,6 +266,10 @@ const fr = {
     terms: "Conditions d'utilisation",
     rights: "Tous droits réservés",
     madeIn: "Fait avec ❤️ en Algérie",
+    downloadOnAppStore: "Télécharger sur",
+    appStore: "App Store",
+    getItOn: "Disponible sur",
+    googlePlay: "Google Play",
   },
 };
 
@@ -394,6 +402,10 @@ const en = {
     terms: "Terms of Service",
     rights: "All rights reserved",
     madeIn: "Made with ❤️ in Algeria",
+    downloadOnAppStore: "Download on the",
+    appStore: "App Store",
+    getItOn: "Get it on",
+    googlePlay: "Google Play",
   },
 };
 

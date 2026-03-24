@@ -8,6 +8,7 @@ const socialLinks = [
 ];
 
 function AppStoreBadge({ store }: { store: "apple" | "google" }) {
+  const { t } = useTranslation();
   const isApple = store === "apple";
   return (
     <a
@@ -36,10 +37,10 @@ function AppStoreBadge({ store }: { store: "apple" | "google" }) {
       <span style={{ fontSize: "1.4rem" }}>{isApple ? "🍎" : "▶️"}</span>
       <div>
         <div style={{ color: "var(--text-muted)", fontSize: "0.6rem", lineHeight: 1 }}>
-          {isApple ? "Download on the" : "Get it on"}
+          {isApple ? t("footer.downloadOnAppStore") : t("footer.getItOn")}
         </div>
         <div style={{ color: "var(--text-primary)", fontSize: "0.85rem", fontWeight: 700, lineHeight: 1.3 }}>
-          {isApple ? "App Store" : "Google Play"}
+          {isApple ? t("footer.appStore") : t("footer.googlePlay")}
         </div>
       </div>
     </a>
