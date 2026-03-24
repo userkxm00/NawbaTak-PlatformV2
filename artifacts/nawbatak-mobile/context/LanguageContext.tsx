@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { I18nManager } from "react-native";
+import { Alert, I18nManager } from "react-native";
+import * as Updates from "expo-updates";
 
 type Lang = "ar" | "fr" | "en";
 
@@ -320,10 +321,28 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   const setLang = async (l: Lang) => {
     await AsyncStorage.setItem("nawbatak_lang", l);
     const shouldBeRTL = l === "ar";
-    if (I18nManager.isRTL !== shouldBeRTL) {
+    const rtlChanged = I18nManager.isRTL !== shouldBeRTL;
+    if (rtlChanged) {
       I18nManager.forceRTL(shouldBeRTL);
     }
     setLangState(l);
+    if (rtlChanged) {
+      Alert.alert(
+        "تغيير الاتجاه / Changement de direction",
+        "يتطلب التطبيق إعادة تشغيل لتطبيق اتجاه النص.\nL'application doit redémarrer pour appliquer la direction du texte.",
+        [
+          {
+            text: "إعادة التشغيل / Redémarrer",
+            onPress: async () => {
+              try {
+                await Updates.reloadAsync();
+              } catch {
+              }
+            },
+          },
+        ]
+      );
+    }
   };
 
   const t = (key: string) => translations[lang]?.[key] ?? translations.ar[key] ?? key;

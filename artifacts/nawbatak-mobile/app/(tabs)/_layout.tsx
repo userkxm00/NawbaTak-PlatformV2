@@ -26,10 +26,10 @@ export default function TabLayout() {
           elevation: 0,
         },
         tabBarBackground: () =>
-          isIOS ? (
-            <BlurView intensity={90} tint="dark" style={StyleSheet.absoluteFill} />
+          isWeb ? (
+            <View style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(10,8,20,0.96)" }]} />
           ) : (
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: COLORS.bg }]} />
+            <BlurView intensity={isIOS ? 90 : 60} tint="dark" style={StyleSheet.absoluteFill} />
           ),
         tabBarLabelStyle: {
           fontFamily: "Tajawal_500Medium",
