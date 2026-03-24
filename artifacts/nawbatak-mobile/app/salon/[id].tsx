@@ -26,7 +26,7 @@ export default function SalonDetailScreen() {
   const { data, isLoading } = useQuery({
     queryKey: ["salon", id],
     queryFn: async () => {
-      const [{ data: salon }, { data: services }, { data: barbers }, { data: reviews }, { data: queue }] = await Promise.all([
+      const [{ data: salon }, { data: services }, { data: barbers }, { data: reviews }, { count: queueCount }] = await Promise.all([
         supabase.from("salons").select("*").eq("id", id!).single(),
         supabase.from("services").select("*").eq("salon_id", id!).eq("is_active", true),
         supabase.from("barbers").select("*").eq("salon_id", id!).eq("is_active", true),
@@ -34,7 +34,7 @@ export default function SalonDetailScreen() {
         supabase.from("queue_entries").select("*", { count: "exact", head: true }).eq("salon_id", id!).in("status", ["waiting", "in_progress"] as const).eq("queue_date", new Date().toISOString().slice(0, 10)),
       ]);
       if (!salon) throw new Error("Salon not found");
-      return { salon: salon as unknown as Salon, services: (services ?? []) as Service[], barbers: (barbers ?? []) as Barber[], reviews: (reviews ?? []) as unknown as (Review & { profiles?: { full_name: string | null } | null })[], queueCount: (queue as unknown as { length: number } | null)?.length ?? 0 };
+      return { salon: salon as unknown as Salon, services: (services ?? []) as Service[], barbers: (barbers ?? []) as Barber[], reviews: (reviews ?? []) as unknown as (Review & { profiles?: { full_name: string | null } | null })[], queueCount: queueCount ?? 0 };
     },
     enabled: !!id,
   });

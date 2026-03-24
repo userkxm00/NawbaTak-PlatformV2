@@ -1,3 +1,4 @@
+import "../global.css";
 import "react-native-url-polyfill/auto";
 import {
   Tajawal_400Regular,
