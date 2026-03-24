@@ -86,7 +86,7 @@ export default function HomeScreen() {
     queryKey: ["salons", search],
     queryFn: async (): Promise<Salon[]> => {
       let query = supabase.from("salons").select("*").eq("is_active", true).order("rating", { ascending: false });
-      if (search.trim()) query = query.ilike("name", `%${search.trim()}%`);
+      if (search.trim()) query = query.or(`name.ilike.%${search.trim()}%,name_ar.ilike.%${search.trim()}%,name_fr.ilike.%${search.trim()}%`);
       const { data, error } = await query.limit(50);
       if (error) throw error;
       return (data ?? []) as Salon[];

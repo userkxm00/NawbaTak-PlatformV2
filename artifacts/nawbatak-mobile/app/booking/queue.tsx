@@ -1,7 +1,10 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, ScrollView, TextInput, Platform,
 } from "react-native";
+import Animated, {
+  useSharedValue, useAnimatedStyle, withSequence, withTiming, withSpring, Easing,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useLocalSearchParams, Stack } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -23,6 +26,23 @@ export default function QueueBookingScreen() {
   const [guestPhone, setGuestPhone] = useState(profile?.phone ?? "");
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{ position: number; id: string } | null>(null);
+  const ticketScale = useSharedValue(0.3);
+  const ticketOpacity = useSharedValue(0);
+
+  const ticketStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: ticketScale.value }],
+    opacity: ticketOpacity.value,
+  }));
+
+  useEffect(() => {
+    if (result) {
+      ticketOpacity.value = withTiming(1, { duration: 300 });
+      ticketScale.value = withSequence(
+        withSpring(1.15, { damping: 6, stiffness: 180 }),
+        withSpring(1.0, { damping: 10, stiffness: 120 })
+      );
+    }
+  }, [result]);
 
   const { data: barbers } = useQuery<Barber[]>({
     queryKey: ["barbers", salonId],
@@ -75,14 +95,14 @@ export default function QueueBookingScreen() {
 
         {result ? (
           <View style={styles.successWrap}>
-            <View style={styles.ticketCard}>
+            <Animated.View style={[styles.ticketCard, ticketStyle]}>
               <Ionicons name="checkmark-circle" size={56} color={COLORS.success} />
               <Text style={styles.successTitle}>{t("queueSuccess")}</Text>
               <Text style={styles.salonLabel}>{salonName}</Text>
               <View style={styles.divider} />
               <Text style={styles.ticketLabel}>{t("ticketNumber")}</Text>
               <Text style={styles.ticketNum}>#{result.position}</Text>
-            </View>
+            </Animated.View>
             <TouchableOpacity
               style={styles.trackBtn}
               onPress={() => router.replace({ pathname: "/queue-tracker", params: { entryId: result.id, salonId: salonId! } })}

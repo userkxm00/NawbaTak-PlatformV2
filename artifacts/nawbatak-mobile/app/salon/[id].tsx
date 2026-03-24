@@ -1,8 +1,12 @@
 import React, { useState, useCallback } from "react";
 import {
-  View, Text, ScrollView, FlatList, TouchableOpacity, StyleSheet, Image,
+  View, Text, ScrollView, TouchableOpacity, StyleSheet, Image,
   Dimensions, ActivityIndicator, Platform,
 } from "react-native";
+import { GestureDetector, Gesture } from "react-native-gesture-handler";
+import Animated, {
+  useSharedValue, useAnimatedStyle, withSpring, runOnJS,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router, useLocalSearchParams, Stack } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
@@ -22,6 +26,13 @@ export default function SalonDetailScreen() {
   const { user } = useAuth();
   const [photoIdx, setPhotoIdx] = useState(0);
   const [activeTab, setActiveTab] = useState<"services" | "barbers" | "reviews">("services");
+
+  const translateX = useSharedValue(0);
+  const startX = useSharedValue(0);
+
+  const galleryStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: translateX.value }],
+  }));
 
   const { data, isLoading } = useQuery({
     queryKey: ["salon", id],
@@ -51,22 +62,37 @@ export default function SalonDetailScreen() {
   const displayName = lang === "ar" ? (salon.name_ar ?? salon.name) : lang === "fr" ? (salon.name_fr ?? salon.name) : salon.name;
   const photos = [salon.cover_image, ...(salon.photos ?? [])].filter(Boolean) as string[];
 
+  const goTo = useCallback((idx: number) => {
+    const clamped = Math.max(0, Math.min(photos.length - 1, idx));
+    setPhotoIdx(clamped);
+    translateX.value = withSpring(-clamped * SCREEN_W, { damping: 18, stiffness: 120 });
+  }, [photos.length]);
+
+  const pan = Gesture.Pan()
+    .onStart(() => { startX.value = translateX.value; })
+    .onUpdate((e) => {
+      translateX.value = startX.value + e.translationX;
+    })
+    .onEnd((e) => {
+      const currentIdx = Math.round(-startX.value / SCREEN_W);
+      const direction = e.translationX < -50 ? 1 : e.translationX > 50 ? -1 : 0;
+      runOnJS(goTo)(currentIdx + direction);
+    });
+
   return (
     <>
       <Stack.Screen options={{ headerShown: false }} />
       <ScrollView style={styles.container} showsVerticalScrollIndicator={false}>
         {photos.length > 0 ? (
-          <FlatList
-            horizontal
-            pagingEnabled
-            data={photos}
-            keyExtractor={(_, i) => String(i)}
-            renderItem={({ item }) => (
-              <Image source={{ uri: item }} style={{ width: SCREEN_W, height: 280 }} resizeMode="cover" />
-            )}
-            onMomentumScrollEnd={(e) => setPhotoIdx(Math.round(e.nativeEvent.contentOffset.x / SCREEN_W))}
-            showsHorizontalScrollIndicator={false}
-          />
+          <View style={{ width: SCREEN_W, height: 280, overflow: "hidden" }}>
+            <GestureDetector gesture={pan}>
+              <Animated.View style={[{ flexDirection: "row" }, galleryStyle]}>
+                {photos.map((photo, i) => (
+                  <Image key={i} source={{ uri: photo }} style={{ width: SCREEN_W, height: 280 }} resizeMode="cover" />
+                ))}
+              </Animated.View>
+            </GestureDetector>
+          </View>
         ) : (
           <View style={styles.photoPlaceholder}>
             <Ionicons name="cut" size={48} color={COLORS.gold} />
