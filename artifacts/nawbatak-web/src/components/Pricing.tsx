@@ -2,7 +2,7 @@ import { useTranslation } from "react-i18next";
 import { motion, useInView } from "framer-motion";
 import { useRef } from "react";
 
-export function Pricing() {
+export function Pricing({ onLoginClick }: { onLoginClick: () => void }) {
   const { t } = useTranslation();
   const ref = useRef(null);
   const inView = useInView(ref, { once: true, margin: "-100px" });
@@ -166,6 +166,7 @@ export function Pricing() {
               </div>
 
               <button
+                onClick={onLoginClick}
                 className={plan.highlight ? "gold-btn" : "outline-btn"}
                 style={{
                   width: "100%", padding: "13px", fontSize: "0.95rem",

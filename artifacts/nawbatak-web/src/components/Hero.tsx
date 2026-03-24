@@ -1,6 +1,5 @@
 import { useTranslation } from "react-i18next";
 import { motion } from "framer-motion";
-import { useEffect, useRef } from "react";
 
 const particles = Array.from({ length: 20 }, (_, i) => ({
   id: i,
@@ -11,9 +10,8 @@ const particles = Array.from({ length: 20 }, (_, i) => ({
   delay: Math.random() * 4,
 }));
 
-export function Hero() {
-  const { t, i18n } = useTranslation();
-  const isRTL = i18n.language === "ar";
+export function Hero({ onLoginClick }: { onLoginClick: () => void }) {
+  const { t } = useTranslation();
 
   const scrollTo = (id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
@@ -117,14 +115,14 @@ export function Hero() {
         >
           <button
             className="gold-btn"
-            onClick={() => scrollTo("pricing")}
+            onClick={onLoginClick}
             style={{ padding: "14px 32px", fontSize: "1rem", borderRadius: "12px", fontWeight: 700 }}
           >
             ✂ {t("hero.ctaBarber")}
           </button>
           <button
             className="outline-btn"
-            onClick={() => scrollTo("how-it-works")}
+            onClick={onLoginClick}
             style={{ padding: "14px 32px", fontSize: "1rem", borderRadius: "12px" }}
           >
             {t("hero.ctaCustomer")} ←

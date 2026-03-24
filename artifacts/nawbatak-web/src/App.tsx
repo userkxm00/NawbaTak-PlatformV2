@@ -11,6 +11,13 @@ import { Stats } from "./components/Stats";
 import { CTA } from "./components/CTA";
 import { Footer } from "./components/Footer";
 import { BottomNav } from "./components/BottomNav";
+import { LoginPage } from "./pages/Login";
+
+type Page = "home" | "login";
+
+export const navigate = (page: Page) => {
+  window.dispatchEvent(new CustomEvent("nawbatak:navigate", { detail: page }));
+};
 
 function useIsMobile() {
   const [mobile, setMobile] = useState(window.innerWidth < 768);
@@ -24,37 +31,54 @@ function useIsMobile() {
 
 function App() {
   const [loaded, setLoaded] = useState(false);
+  const [page, setPage] = useState<Page>("home");
   const { i18n } = useTranslation();
   const isMobile = useIsMobile();
+
+  useEffect(() => {
+    const handler = (e: Event) => {
+      setPage((e as CustomEvent<Page>).detail);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+    window.addEventListener("nawbatak:navigate", handler);
+    return () => window.removeEventListener("nawbatak:navigate", handler);
+  }, []);
 
   useEffect(() => {
     const lang = i18n.language;
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
     document.documentElement.lang = lang;
-    document.title = lang === "ar"
-      ? "نوبتك — منصة إدارة الحلاقة الذكية في الجزائر"
-      : lang === "fr"
-      ? "NawbaTak — Plateforme intelligente de salon en Algérie"
-      : "NawbaTak — Smart Barbershop Management in Algeria";
+    document.title =
+      lang === "ar"
+        ? "نوبتك — منصة إدارة الحلاقة الذكية في الجزائر"
+        : lang === "fr"
+        ? "NawbaTak — Plateforme intelligente de salon en Algérie"
+        : "NawbaTak — Smart Barbershop Management in Algeria";
   }, [i18n.language]);
 
   return (
     <>
       <div className="grain-overlay" />
-      {!loaded && <LoadingScreen onComplete={() => setLoaded(true)} />}
+      <LoadingScreen onComplete={() => setLoaded(true)} />
       <div style={{ opacity: loaded ? 1 : 0, transition: "opacity 0.4s ease" }}>
-        <Navbar />
-        <main>
-          <Hero />
-          <HowItWorks />
-          <Features />
-          <Stats />
-          <Pricing />
-          <Testimonials />
-          <CTA />
-        </main>
-        <Footer />
-        {isMobile && <BottomNav />}
+        {page === "login" ? (
+          <LoginPage onBack={() => setPage("home")} />
+        ) : (
+          <>
+            <Navbar onLoginClick={() => setPage("login")} />
+            <main>
+              <Hero onLoginClick={() => setPage("login")} />
+              <HowItWorks />
+              <Features />
+              <Stats />
+              <Pricing onLoginClick={() => setPage("login")} />
+              <Testimonials />
+              <CTA />
+            </main>
+            <Footer />
+            {isMobile && <BottomNav onLoginClick={() => setPage("login")} />}
+          </>
+        )}
       </div>
     </>
   );

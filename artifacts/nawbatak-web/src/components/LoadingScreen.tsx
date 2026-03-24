@@ -1,16 +1,37 @@
 import { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 
+const FIRST_VISIT_KEY = "nawbatak_visited";
+
+function hasVisited(): boolean {
+  try {
+    return !!localStorage.getItem(FIRST_VISIT_KEY);
+  } catch {
+    return false;
+  }
+}
+
+function markVisited(): void {
+  try {
+    localStorage.setItem(FIRST_VISIT_KEY, "1");
+  } catch {}
+}
+
 export function LoadingScreen({ onComplete }: { onComplete: () => void }) {
-  const [visible, setVisible] = useState(true);
+  const [visible, setVisible] = useState(!hasVisited());
 
   useEffect(() => {
+    if (!visible) {
+      onComplete();
+      return;
+    }
+    markVisited();
     const timer = setTimeout(() => {
       setVisible(false);
       setTimeout(onComplete, 600);
     }, 2200);
     return () => clearTimeout(timer);
-  }, [onComplete]);
+  }, []);
 
   return (
     <AnimatePresence>

@@ -1,25 +1,20 @@
 import { useTranslation } from "react-i18next";
-import { useState, useEffect } from "react";
+import { useState } from "react";
 
-const tabs = [
-  { icon: "🏠", labelKey: "nav.home", id: null },
-  { icon: "✨", labelKey: "nav.features", id: "features" },
-  { icon: "💰", labelKey: "nav.pricing", id: "pricing" },
-  { icon: "👤", labelKey: "nav.login", id: null },
-];
+interface BottomNavProps {
+  onLoginClick: () => void;
+}
 
-export function BottomNav() {
+export function BottomNav({ onLoginClick }: BottomNavProps) {
   const { t } = useTranslation();
   const [active, setActive] = useState(0);
 
-  const handleTab = (i: number, id: string | null) => {
-    setActive(i);
-    if (id) {
-      document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
-    } else if (i === 0) {
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    }
-  };
+  const tabs = [
+    { icon: "🏠", labelKey: "nav.home", action: () => { setActive(0); window.scrollTo({ top: 0, behavior: "smooth" }); } },
+    { icon: "✨", labelKey: "nav.features", action: () => { setActive(1); document.getElementById("features")?.scrollIntoView({ behavior: "smooth" }); } },
+    { icon: "💰", labelKey: "nav.pricing", action: () => { setActive(2); document.getElementById("pricing")?.scrollIntoView({ behavior: "smooth" }); } },
+    { icon: "👤", labelKey: "nav.login", action: () => { setActive(3); onLoginClick(); } },
+  ];
 
   return (
     <nav style={{
@@ -36,7 +31,7 @@ export function BottomNav() {
       {tabs.map((tab, i) => (
         <button
           key={tab.labelKey}
-          onClick={() => handleTab(i, tab.id)}
+          onClick={tab.action}
           style={{
             background: "none", border: "none", cursor: "pointer",
             display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
@@ -46,7 +41,7 @@ export function BottomNav() {
           }}
         >
           <span style={{ fontSize: "1.3rem" }}>{tab.icon}</span>
-          <span>{t(tab.labelKey)}</span>
+          <span>{t(tab.labelKey as any)}</span>
         </button>
       ))}
     </nav>

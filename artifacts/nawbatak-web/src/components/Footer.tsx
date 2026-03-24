@@ -3,9 +3,48 @@ import { useTranslation } from "react-i18next";
 const socialLinks = [
   { label: "Instagram", icon: "📸", url: "#" },
   { label: "Facebook", icon: "📘", url: "#" },
-  { label: "Twitter", icon: "🐦", url: "#" },
+  { label: "Twitter/X", icon: "🐦", url: "#" },
   { label: "TikTok", icon: "🎵", url: "#" },
 ];
+
+function AppStoreBadge({ store }: { store: "apple" | "google" }) {
+  const isApple = store === "apple";
+  return (
+    <a
+      href="#"
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: "10px",
+        background: "rgba(255,255,255,0.06)",
+        border: "1px solid rgba(255,255,255,0.12)",
+        borderRadius: "10px",
+        padding: "9px 16px",
+        textDecoration: "none",
+        transition: "border-color 0.2s, background 0.2s",
+        minWidth: "140px",
+      }}
+      onMouseEnter={(e) => {
+        e.currentTarget.style.borderColor = "var(--border-gold)";
+        e.currentTarget.style.background = "rgba(201,152,42,0.08)";
+      }}
+      onMouseLeave={(e) => {
+        e.currentTarget.style.borderColor = "rgba(255,255,255,0.12)";
+        e.currentTarget.style.background = "rgba(255,255,255,0.06)";
+      }}
+    >
+      <span style={{ fontSize: "1.4rem" }}>{isApple ? "🍎" : "▶️"}</span>
+      <div>
+        <div style={{ color: "var(--text-muted)", fontSize: "0.6rem", lineHeight: 1 }}>
+          {isApple ? "Download on the" : "Get it on"}
+        </div>
+        <div style={{ color: "var(--text-primary)", fontSize: "0.85rem", fontWeight: 700, lineHeight: 1.3 }}>
+          {isApple ? "App Store" : "Google Play"}
+        </div>
+      </div>
+    </a>
+  );
+}
 
 export function Footer() {
   const { t, i18n } = useTranslation();
@@ -53,7 +92,7 @@ export function Footer() {
       <div style={{ maxWidth: "1100px", margin: "0 auto" }}>
         <div style={{
           display: "grid",
-          gridTemplateColumns: isRTL ? "1fr auto auto auto auto" : "1fr auto auto auto auto",
+          gridTemplateColumns: "1.5fr repeat(4, auto)",
           gap: "40px",
           marginBottom: "48px",
           flexWrap: "wrap",
@@ -73,10 +112,17 @@ export function Footer() {
                 WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent", backgroundClip: "text",
               }}>NawbaTak</span>
             </div>
-            <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", maxWidth: "200px", lineHeight: 1.6 }}>
+
+            <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", maxWidth: "200px", lineHeight: 1.6, marginBottom: "20px" }}>
               {t("footer.tagline")}
             </p>
-            <div style={{ display: "flex", gap: "12px", marginTop: "20px" }}>
+
+            <div style={{ display: "flex", gap: "10px", marginBottom: "20px", flexWrap: "wrap" }}>
+              <AppStoreBadge store="apple" />
+              <AppStoreBadge store="google" />
+            </div>
+
+            <div style={{ display: "flex", gap: "10px" }}>
               {socialLinks.map((s) => (
                 <a
                   key={s.label}

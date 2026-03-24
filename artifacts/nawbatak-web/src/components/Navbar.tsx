@@ -8,7 +8,11 @@ const langs = [
   { code: "en", label: "EN", name: "English" },
 ];
 
-export function Navbar() {
+interface NavbarProps {
+  onLoginClick: () => void;
+}
+
+export function Navbar({ onLoginClick }: NavbarProps) {
   const { t, i18n } = useTranslation();
   const [scrolled, setScrolled] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
@@ -44,9 +48,7 @@ export function Navbar() {
       transition={{ duration: 0.5, ease: "easeOut" }}
       style={{
         position: "fixed",
-        top: 0,
-        left: 0,
-        right: 0,
+        top: 0, left: 0, right: 0,
         zIndex: 100,
         padding: "0 24px",
         height: "72px",
@@ -54,23 +56,14 @@ export function Navbar() {
         alignItems: "center",
         justifyContent: "space-between",
         transition: "background 0.3s, backdrop-filter 0.3s",
-        background: scrolled
-          ? "rgba(15, 15, 20, 0.92)"
-          : "transparent",
+        background: scrolled ? "rgba(15, 15, 20, 0.92)" : "transparent",
         backdropFilter: scrolled ? "blur(20px)" : "none",
         borderBottom: scrolled ? "1px solid rgba(201,152,42,0.1)" : "none",
       }}
     >
       <button
         onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
-        style={{
-          background: "none",
-          border: "none",
-          cursor: "pointer",
-          display: "flex",
-          alignItems: "center",
-          gap: "10px",
-        }}
+        style={{ background: "none", border: "none", cursor: "pointer", display: "flex", alignItems: "center", gap: "10px" }}
       >
         <div style={{
           width: 36, height: 36,
@@ -167,11 +160,11 @@ export function Navbar() {
         </div>
 
         <button
-          onClick={() => scrollTo("pricing")}
+          onClick={onLoginClick}
           className="gold-btn"
-          style={{ padding: "8px 20px", fontSize: "0.9rem", borderRadius: "8px", display: "none" }}
+          style={{ padding: "8px 20px", fontSize: "0.9rem", borderRadius: "8px" }}
         >
-          {t("nav.startFree")}
+          {t("nav.login")}
         </button>
 
         <button
@@ -220,6 +213,13 @@ export function Navbar() {
                 {item.label}
               </button>
             ))}
+            <button
+              onClick={() => { onLoginClick(); setMobileOpen(false); }}
+              className="gold-btn"
+              style={{ padding: "12px", fontSize: "1rem", borderRadius: "10px", marginTop: "8px" }}
+            >
+              {t("nav.login")}
+            </button>
           </motion.div>
         )}
       </AnimatePresence>
@@ -228,7 +228,6 @@ export function Navbar() {
         @media (min-width: 768px) {
           .desktop-nav { display: flex !important; }
           .mobile-menu-btn { display: none !important; }
-          .gold-btn { display: flex !important; }
         }
         @media (max-width: 767px) {
           .desktop-nav { display: none !important; }
