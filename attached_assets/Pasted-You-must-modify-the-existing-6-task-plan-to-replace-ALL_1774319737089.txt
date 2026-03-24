@@ -1,0 +1,153 @@
+You must modify the existing 6-task plan to replace ALL database/backend 
+technology with Supabase. Do not start building yet — first make these 
+changes to the plan, confirm them, then begin Task #1.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+REPLACEMENTS TO MAKE IN ALL 6 TASKS:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+REMOVE completely:
+- Drizzle ORM (all references)
+- lib/db/src/schema/index.ts
+- lib/db/drizzle.config.ts
+- lib/db/package.json
+- Custom JWT authentication
+- Socket.io
+- Polling for real-time data
+- Direct PostgreSQL connection
+- Orval codegen
+- Express route handlers for data fetching
+
+REPLACE WITH:
+- Supabase JavaScript client (@supabase/supabase-js)
+- Supabase Auth for all authentication (phone OTP)
+- Supabase Realtime for live queue updates
+- Supabase Storage for photos/images
+- Supabase Edge Functions for notifications and webhooks
+- Row Level Security (RLS) policies instead of middleware
+- Supabase generated TypeScript types instead of Drizzle schemas
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+SUPABASE CREDENTIALS & ACCESS TOKENS:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Before writing any code, add these to Replit Secrets:
+
+NEXT_PUBLIC_SUPABASE_URL        = https://xxxx.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY   = eyJ... (safe for browser)
+SUPABASE_SERVICE_ROLE_KEY       = eyJ... (server only, never expose)
+SUPABASE_ACCESS_TOKEN           = sbp_... (personal access token)
+SUPABASE_PROJECT_REF            = xxxx (project ID from dashboard URL)
+SUPABASE_DB_PASSWORD            = (your database password)
+
+How to get SUPABASE_ACCESS_TOKEN:
+  1. Go to supabase.com → click your avatar (top right)
+  2. Account Settings → Access Tokens
+  3. Click "Generate new token"
+  4. Name it "NawbaTak Replit"
+  5. Copy the token (sbp_xxx...) — shown only once
+
+How to get SUPABASE_PROJECT_REF:
+  Your Supabase project URL looks like:
+  https://xxxx.supabase.co → the "xxxx" part is your project ref
+
+Use SUPABASE_ACCESS_TOKEN to:
+- Run Supabase CLI commands (supabase db push, supabase gen types)
+- Create and manage tables programmatically
+- Deploy Edge Functions
+- Full admin control over the project
+
+CLI setup in Replit shell:
+  npx supabase login --token $SUPABASE_ACCESS_TOKEN
+  npx supabase link --project-ref $SUPABASE_PROJECT_REF
+  npx supabase db push
+  npx supabase gen types typescript --project-id $SUPABASE_PROJECT_REF > lib/types/supabase.ts
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+NEW TASK #1 (replace old #1 completely):
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Task: Supabase Foundation & Schema
+
+1. Create lib/supabase/client.ts:
+   - browser client using NEXT_PUBLIC_SUPABASE_URL + NEXT_PUBLIC_SUPABASE_ANON_KEY
+   - server/admin client using SUPABASE_SERVICE_ROLE_KEY
+
+2. Login to Supabase CLI using SUPABASE_ACCESS_TOKEN and link the project
+
+3. Create all 9 tables via migration files (supabase/migrations/):
+   profiles, salons, barbers, services, queue_entries,
+   appointments, reviews, notifications, subscriptions
+
+4. Enable RLS on every table. Write these policies:
+   - profiles: users can read/update their own row only
+   - salons: public can read active salons, owner can update their own
+   - barbers: public read, owner manages their salon's barbers
+   - services: public read, owner manages their salon's services
+   - queue_entries: customer sees their own, barber sees their salon's
+   - appointments: customer sees their own, barber sees their salon's
+   - reviews: public read, customer creates (once per booking)
+   - notifications: user sees only their own
+   - subscriptions: owner sees their own, admin sees all
+
+5. Push schema to Supabase:
+   npx supabase db push
+
+6. Generate TypeScript types:
+   npx supabase gen types typescript --project-id $SUPABASE_PROJECT_REF > lib/types/supabase.ts
+
+7. Enable Supabase Realtime on queue_entries table:
+   Enable replication for INSERT, UPDATE, DELETE events
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+UPDATED RULES FOR TASKS #2–#6:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+AUTH (replaces custom JWT in all tasks):
+  const { data, error } = await supabase.auth.signInWithOtp({ phone: '+213...' })
+  const { data: { user } } = await supabase.auth.getUser()
+
+DATA FETCHING (replaces Express routes in all tasks):
+  const { data, error } = await supabase.from('salons').select('*').eq('city', city)
+
+REALTIME (replaces polling/Socket.io in task #3 and #4):
+  supabase
+    .channel('queue:' + salonId)
+    .on('postgres_changes', {
+      event: '*',
+      schema: 'public',
+      table: 'queue_entries',
+      filter: 'salon_id=eq.' + salonId
+    }, (payload) => { updateQueueState(payload) })
+    .subscribe()
+
+STORAGE (replaces local file handling in task #4):
+  const { data } = await supabase.storage
+    .from('salon-photos')
+    .upload(fileName, file)
+
+EDGE FUNCTIONS (for WhatsApp notifications in task #4):
+  await supabase.functions.invoke('send-whatsapp', {
+    body: { phone, message }
+  })
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+KEEP UNCHANGED:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+- All UI/design decisions (glassmorphism, gold theme, Framer Motion)
+- All 9 table structures and column definitions
+- Next.js 14 App Router for web
+- React Native + Expo for mobile (task #6)
+- Chargily Pay for payments (task #4)
+- i18n with Arabic RTL support
+- All page structures and features
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+NOW DO THIS IN ORDER:
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+1. Confirm you have updated the plan with all changes above
+2. Show me the new Task #1 checklist
+3. Ask me for my Supabase credentials (URL, anon key, service role key, access token, project ref)
+4. Then begin Task #1 only — do not proceed to Task #2 until I confirm

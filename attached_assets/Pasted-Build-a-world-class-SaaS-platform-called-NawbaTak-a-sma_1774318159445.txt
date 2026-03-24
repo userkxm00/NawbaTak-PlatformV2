@@ -1,0 +1,351 @@
+Build a world-class SaaS platform called "NawbaTak" — a smart barbershop queue & appointment management system for Algeria. This must be a PREMIUM product with the most stunning UI/UX design possible.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🎨 DESIGN SYSTEM — TOP PRIORITY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+AESTHETIC: Luxury Dark + Glassmorphism + 3D + Micro-interactions combined.
+
+COLOR PALETTE:
+  --bg-primary:     #0F0F14  (main dark background)
+  --bg-surface:     #1A1A24  (surface layer)
+  --bg-card:        #22222F  (card background)
+  --gold-primary:   #C9982A  (main brand gold)
+  --gold-light:     #E8B84B  (hover states)
+  --gold-glow:      rgba(201,152,42,0.15)  (glow effects)
+  --text-primary:   #EAEAEA
+  --text-muted:     #888899
+  --accent-coral:   #E85D4A  (alerts, cancel)
+  --accent-teal:    #1D9E75  (success, online)
+  --border:         rgba(201,152,42,0.2)
+
+TYPOGRAPHY:
+  - Arabic: Tajawal font (Google Fonts)
+  - Latin: Inter font (Google Fonts)
+  - Headings: bold + gold gradient text effect
+  - Body: --text-primary on dark
+
+DESIGN RULES (NON-NEGOTIABLE):
+1. Every card = glassmorphism: backdrop-filter: blur(20px); background: rgba(34,34,47,0.7); border: 1px solid var(--border);
+2. Gold gradient on all primary buttons: linear-gradient(135deg, #C9982A, #E8B84B)
+3. Smooth page transitions with Framer Motion (fade + slide)
+4. Every interactive element has a micro-interaction (scale, glow, haptic feedback on mobile)
+5. Skeleton loading screens instead of spinners
+6. Custom SVG illustrations for empty states
+7. Subtle particle or grain texture on hero sections
+8. All shadows use gold glow: box-shadow: 0 0 40px rgba(201,152,42,0.08)
+9. Mobile: bottom navigation bar with blur background
+10. Loading screen with animated NawbaTak logo (scissors icon + gold shimmer)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🛠️ TECH STACK
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+WEB:
+  - Next.js 14 (App Router)
+  - TypeScript (strict mode)
+  - Tailwind CSS + custom CSS variables
+  - shadcn/ui components (customized to dark theme)
+  - Framer Motion (all animations)
+  - GSAP (advanced scroll animations on landing page)
+
+MOBILE:
+  - React Native + Expo (SDK 51)
+  - Expo Router (file-based navigation)
+  - NativeWind (Tailwind for RN)
+  - React Native Reanimated 3
+
+BACKEND (Supabase — all-in-one):
+  - Supabase Auth (phone OTP + magic link)
+  - Supabase PostgreSQL (main database)
+  - Supabase Realtime (live queue updates)
+  - Supabase Storage (salon photos, barber images)
+  - Supabase Edge Functions (notifications, webhooks)
+  - Row Level Security (RLS) on all tables
+
+PAYMENTS:
+  - Chargily Pay API (CIB + EDAHABIA cards)
+
+NOTIFICATIONS:
+  - WhatsApp Business API (primary)
+  - Twilio SMS (fallback)
+
+I18N:
+  - next-intl for web (AR/FR/EN)
+  - i18n-js for mobile
+  - RTL support for Arabic
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🗄️ DATABASE SCHEMA (Supabase)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Create these tables with full RLS policies:
+
+profiles (extends auth.users)
+  id uuid references auth.users PK
+  full_name text
+  phone text unique
+  avatar_url text
+  role enum('customer','barber','admin')
+  language enum('ar','fr','en') default 'ar'
+  created_at timestamptz
+
+salons
+  id uuid PK
+  owner_id uuid references profiles
+  name text, name_ar text, name_fr text
+  slug text unique
+  description text
+  city text, wilaya text, address text
+  lat numeric, lng numeric
+  cover_image text
+  photos text[]
+  working_hours jsonb  -- {mon:{open:'08:00',close:'20:00'}, ...}
+  is_active boolean default true
+  subscription_plan enum('trial','basic','pro','premium')
+  trial_ends_at timestamptz
+  subscription_ends_at timestamptz
+  rating numeric default 0
+  total_reviews int default 0
+  created_at timestamptz
+
+barbers
+  id uuid PK
+  salon_id uuid references salons
+  name text, name_ar text
+  photo_url text
+  is_active boolean default true
+
+services
+  id uuid PK
+  salon_id uuid references salons
+  name_ar text, name_fr text, name_en text
+  price numeric
+  duration_minutes int default 30
+  is_active boolean default true
+
+queue_entries
+  id uuid PK
+  salon_id uuid references salons
+  barber_id uuid references barbers
+  customer_id uuid references profiles
+  customer_name text  -- for walk-ins
+  customer_phone text
+  position int
+  status enum('waiting','in_progress','done','cancelled','no_show')
+  queue_date date
+  joined_at timestamptz
+  called_at timestamptz
+  completed_at timestamptz
+
+appointments
+  id uuid PK
+  salon_id uuid references salons
+  barber_id uuid references barbers
+  customer_id uuid references profiles
+  service_id uuid references services
+  appointment_datetime timestamptz
+  duration_minutes int
+  status enum('pending','confirmed','completed','cancelled','no_show')
+  notes text
+  created_at timestamptz
+
+reviews
+  id uuid PK
+  salon_id uuid references salons
+  barber_id uuid references barbers
+  customer_id uuid references profiles
+  booking_type enum('queue','appointment')
+  booking_id uuid
+  rating int check(rating between 1 and 5)
+  comment text
+  barber_reply text
+  created_at timestamptz
+
+notifications
+  id uuid PK
+  user_id uuid references profiles
+  type enum('queue_turn','appointment_reminder','booking_confirmed','promo')
+  title text, message text
+  channel enum('whatsapp','sms','push','in_app')
+  is_read boolean default false
+  sent_at timestamptz
+
+subscriptions
+  id uuid PK
+  salon_id uuid references salons
+  plan enum('basic','pro','premium')
+  price_dzd numeric
+  billing_cycle enum('monthly','yearly')
+  status enum('active','expired','cancelled')
+  chargily_payment_id text
+  started_at timestamptz
+  ends_at timestamptz
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📱 PAGES & FEATURES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+=== WEB: LANDING PAGE (marketing) ===
+Sections:
+1. Hero — animated 3D scissors/barber illustration (use Spline or CSS 3D), headline "نوبتك بضغطة زر", CTA buttons (للحلاقين / للزبائن)
+2. How it works — 3 animated steps with lottie or CSS animations
+3. Features — glassmorphism feature cards with icons
+4. Pricing — 4 plan cards, Pro highlighted with gold border + "الأكثر شيوعاً" badge
+5. Testimonials — auto-scroll carousel with barber photos
+6. Stats counter — animated numbers (1000+ صالون, 50000+ حجز...)
+7. CTA — "ابدأ التجربة المجانية" with confetti on click
+8. Footer — links + social + App Store / Google Play buttons
+
+=== WEB & MOBILE: CUSTOMER SIDE ===
+- Home: hero search bar + nearby salons map view + list view toggle
+- Salon Profile: cover photo, gallery slider, services+prices, live queue badge, reviews, "احجز الآن" sticky button
+- Booking Flow:
+    Step 1: choose queue OR appointment
+    Step 2 (queue): confirm → get ticket number instantly
+    Step 2 (appointment): pick service → pick barber → pick date/time slot → confirm
+- Live Queue Tracker: real-time position display, animated progress ring, estimated wait time, "إلغاء" button
+- My Bookings: tabs (active/completed/cancelled) with booking cards
+- Notifications: bell icon with badge, notification list
+- Profile: edit info, language switcher (AR/FR/EN), logout
+
+=== WEB & MOBILE: BARBER DASHBOARD ===
+- Dashboard home: today's stats cards (زبائن اليوم, أرباح, تقييم متوسط, وقت انتظار), live queue widget, upcoming appointments
+- Queue Manager: live list with customer names + wait time, "الأول" highlighted in gold, "استدعاء التالي" button (triggers WhatsApp notification), "لا يوجد" button (no-show), "اكتمل" button
+- Appointments: calendar view (week/day), appointment cards with service details
+- Analytics: charts (زبائن/يوم, أرباح/أسبوع, خدمات الأكثر طلباً, أوقات الذروة) — use Recharts
+- Services: add/edit/delete services with price and duration
+- Reviews: list with ratings, reply button
+- Salon Settings: edit info, photos upload, working hours per day, days off
+- Subscription: current plan card, upgrade buttons, payment history
+
+=== WEB ONLY: SUPER ADMIN (/admin) ===
+- Overview: platform stats (إجمالي صالونات, إجمالي مستخدمين, إجمالي حجوزات, إيرادات الشهر)
+- Salons: table with search/filter, activate/deactivate toggle, view details
+- Users: table with role filter
+- Subscriptions: list with status, manual actions
+- Send notification: form to broadcast to all/specific users
+- Platform settings: pricing config
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+⚡ REAL-TIME QUEUE SYSTEM
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Use Supabase Realtime channels:
+- Channel: queue:{salon_id}
+- Events: INSERT (new customer), UPDATE (position/status change), DELETE (cancellation)
+- When barber clicks "استدعاء التالي":
+  1. Mark current as 'done'
+  2. Update all positions (position - 1)
+  3. Trigger WhatsApp notification to next 2 customers in queue
+  4. Broadcast realtime update to all connected clients
+- Customer sees live animated counter (their position updates without refresh)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🔔 NOTIFICATION SYSTEM
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Triggers (via Supabase Edge Functions):
+- Booking confirmed → WhatsApp to customer
+- 2 people ahead in queue → WhatsApp "دورك يقرب!"
+- You're next → WhatsApp "دورك جاء، روح للصالون!"
+- Appointment reminder 30min before → WhatsApp
+- Appointment reminder 1 day before → WhatsApp
+- Subscription expires in 3 days → WhatsApp to barber
+
+WhatsApp message templates must be in Arabic (formal).
+Save all notifications in notifications table.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+💳 SUBSCRIPTION & PAYMENT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Plans (DZD):
+  Basic:   500/month  or  5,000/year
+  Pro:     1,200/month or 12,000/year
+  Premium: 2,500/month or 25,000/year
+
+Chargily Pay integration:
+- Create checkout session on plan selection
+- Webhook to confirm payment → activate subscription
+- Auto-lock salon features (except view profile) when subscription expires
+- Send renewal reminder 3 days before expiry
+
+Trial: 14 days full Pro access, no card required.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🌍 INTERNATIONALIZATION
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+3 languages: Arabic (RTL, default), French (LTR), English (LTR)
+- All UI text via translation files
+- Dates/times formatted per locale
+- RTL layout flips automatically for Arabic
+- Language stored in user profile + localStorage
+- Language switcher in navbar and settings
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+🔐 AUTH & SECURITY
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+- Supabase Auth with phone OTP (primary)
+- Email/password as backup
+- JWT tokens with refresh
+- RLS policies on every table
+- Customer can only see their own bookings
+- Barber can only manage their own salon data
+- Admin has full access (checked via profiles.role)
+- Rate limiting on OTP requests
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+📋 BUILD ORDER
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Build in this exact order:
+1. Supabase project setup + full schema + RLS policies
+2. Auth system (OTP flow) + profile creation
+3. Salon registration + public profile page
+4. Queue system with Supabase Realtime
+5. Appointment booking system
+6. Barber dashboard (queue manager + appointments)
+7. Customer app (search + booking + live tracker)
+8. Analytics + charts (barber dashboard)
+9. Notification system (Edge Functions)
+10. Chargily payment + subscription management
+11. Rating & review system
+12. Admin panel
+13. i18n (AR/FR/EN) + RTL
+14. Landing page (marketing) with animations
+15. PWA configuration for mobile web
+16. Performance optimization + SEO
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+⚙️ ENV VARIABLES NEEDED
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
+CHARGILY_API_KEY=
+CHARGILY_SECRET=
+WHATSAPP_API_KEY=
+TWILIO_ACCOUNT_SID=
+TWILIO_AUTH_TOKEN=
+TWILIO_PHONE=
+NEXT_PUBLIC_APP_URL=
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+✅ QUALITY REQUIREMENTS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+- TypeScript strict mode, no 'any' types
+- All forms have validation (zod + react-hook-form)
+- Error boundaries on all pages
+- Loading states and error states for every async operation
+- Responsive: mobile-first, perfect on 320px to 1440px
+- Accessible: ARIA labels, keyboard navigation
+- SEO: meta tags, OG images, sitemap for salon profile pages
+- Performance: image optimization, lazy loading, code splitting
+- Dark mode only (the luxury dark theme IS the only mode)
+
+Make this look like a $50,000 professionally designed SaaS product. Every pixel should scream quality and luxury.
