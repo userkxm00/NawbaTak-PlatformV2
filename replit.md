@@ -33,6 +33,32 @@ NawbaTak is a premium SaaS platform for smart barbershop queue & appointment man
 - `CHARGILY_API_KEY` — Chargily Pay API key (Algerian payments)
 - `CHARGILY_SECRET` — Chargily Pay secret
 
+## nawbatak-web Routes
+
+- `/` — Marketing landing page (AR/FR/EN, RTL support)
+- `/login` — Customer OTP login
+- `/app` — Customer home (salon list with map/list toggle)
+- `/app/salon/:slug` — Salon detail + queue/appointment CTAs
+- `/app/book/:salonId` — Multi-step booking flow
+- `/app/queue/:entryId` — Live queue tracker (Realtime)
+- `/app/bookings` — Customer booking history (Active/Completed/Cancelled tabs)
+- `/app/notifications` — Notifications
+- `/app/profile` — Profile + phone editing
+- `/dashboard/onboarding` — New salon registration wizard (3 steps)
+- `/dashboard/home` — Barber home: stat cards + live queue widget + upcoming appointments
+- `/dashboard/queue` — Queue manager: call/complete/no-show actions, Realtime
+- `/dashboard/appointments` — Week/day calendar with confirm/cancel actions
+- `/dashboard/analytics` — 4 Recharts charts (customers/day, earnings/week, services pie, peak hours)
+- `/dashboard/services` — Service CRUD with modal form
+- `/dashboard/reviews` — Customer reviews with inline reply form
+- `/dashboard/settings` — Salon settings: photo upload to Supabase Storage, working hours grid
+- `/dashboard/subscription` — Subscription plan cards + payment history
+
+## Contexts
+
+- `AuthContext` — Supabase auth session, user, loading state
+- `DashboardContext` — Salon, barber, profile data for barber dashboard pages
+
 ## Structure
 
 ```text

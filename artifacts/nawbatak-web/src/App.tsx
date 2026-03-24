@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Router, Switch, Route, Redirect, useLocation } from "wouter";
 import { AnimatePresence, motion } from "framer-motion";
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
+import { DashboardProvider } from "./contexts/DashboardContext";
 import { LoadingScreen } from "./components/LoadingScreen";
 import { Navbar } from "./components/Navbar";
 import { Hero } from "./components/Hero";
@@ -23,6 +24,15 @@ import { QueueTrackerPage } from "./pages/customer/QueueTrackerPage";
 import { BookingsPage } from "./pages/customer/BookingsPage";
 import { NotificationsPage } from "./pages/customer/NotificationsPage";
 import { ProfilePage } from "./pages/customer/ProfilePage";
+import { DashboardHomePage } from "./pages/dashboard/DashboardHomePage";
+import { QueueManagerPage } from "./pages/dashboard/QueueManagerPage";
+import { AppointmentsPage } from "./pages/dashboard/AppointmentsPage";
+import { AnalyticsPage } from "./pages/dashboard/AnalyticsPage";
+import { ServicesPage } from "./pages/dashboard/ServicesPage";
+import { ReviewsPage } from "./pages/dashboard/ReviewsPage";
+import { SalonSettingsPage } from "./pages/dashboard/SalonSettingsPage";
+import { SubscriptionPage } from "./pages/dashboard/SubscriptionPage";
+import { OnboardingPageWithProvider } from "./pages/dashboard/OnboardingPage";
 
 function useIsMobile() {
   const [mobile, setMobile] = useState(window.innerWidth < 768);
@@ -48,27 +58,35 @@ function PageTransition({ children }: { children: React.ReactNode }) {
   );
 }
 
+function Spinner() {
+  return (
+    <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg-dark)" }}>
+      <div style={{
+        width: 48, height: 48, borderRadius: "50%",
+        border: "3px solid rgba(201,152,42,0.3)",
+        borderTopColor: "var(--gold)",
+        animation: "spin 0.8s linear infinite",
+      }} />
+    </div>
+  );
+}
+
 function ProtectedRoute({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
-
-  if (loading) {
-    return (
-      <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg-dark)" }}>
-        <div style={{
-          width: 48, height: 48, borderRadius: "50%",
-          border: "3px solid rgba(201,152,42,0.3)",
-          borderTopColor: "var(--gold)",
-          animation: "spin 0.8s linear infinite",
-        }} />
-      </div>
-    );
-  }
-
-  if (!user) {
-    return <Redirect to="/login" />;
-  }
-
+  if (loading) return <Spinner />;
+  if (!user) return <Redirect to="/login" />;
   return <>{children}</>;
+}
+
+function DashboardRoute({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+  if (loading) return <Spinner />;
+  if (!user) return <Redirect to="/login" />;
+  return (
+    <DashboardProvider>
+      {children}
+    </DashboardProvider>
+  );
 }
 
 function LandingPage() {
@@ -156,6 +174,54 @@ function AnimatedRoutes() {
           <PageTransition>
             <ProtectedRoute><ProfilePage /></ProtectedRoute>
           </PageTransition>
+        </Route>
+        <Route path="/dashboard/onboarding">
+          <PageTransition>
+            <OnboardingPageWithProvider />
+          </PageTransition>
+        </Route>
+        <Route path="/dashboard/home">
+          <PageTransition>
+            <DashboardRoute><DashboardHomePage /></DashboardRoute>
+          </PageTransition>
+        </Route>
+        <Route path="/dashboard/queue">
+          <PageTransition>
+            <DashboardRoute><QueueManagerPage /></DashboardRoute>
+          </PageTransition>
+        </Route>
+        <Route path="/dashboard/appointments">
+          <PageTransition>
+            <DashboardRoute><AppointmentsPage /></DashboardRoute>
+          </PageTransition>
+        </Route>
+        <Route path="/dashboard/analytics">
+          <PageTransition>
+            <DashboardRoute><AnalyticsPage /></DashboardRoute>
+          </PageTransition>
+        </Route>
+        <Route path="/dashboard/services">
+          <PageTransition>
+            <DashboardRoute><ServicesPage /></DashboardRoute>
+          </PageTransition>
+        </Route>
+        <Route path="/dashboard/reviews">
+          <PageTransition>
+            <DashboardRoute><ReviewsPage /></DashboardRoute>
+          </PageTransition>
+        </Route>
+        <Route path="/dashboard/settings">
+          <PageTransition>
+            <DashboardRoute><SalonSettingsPage /></DashboardRoute>
+          </PageTransition>
+        </Route>
+        <Route path="/dashboard/subscription">
+          <PageTransition>
+            <DashboardRoute><SubscriptionPage /></DashboardRoute>
+          </PageTransition>
+        </Route>
+        <Route path="/dashboard">
+          <Redirect to="/dashboard/home" />
         </Route>
         <Route>
           <Redirect to="/" />
