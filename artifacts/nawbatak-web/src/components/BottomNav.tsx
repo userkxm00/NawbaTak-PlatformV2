@@ -1,6 +1,12 @@
 import { useTranslation } from "react-i18next";
 import { useState } from "react";
 
+type NavTab = {
+  icon: string;
+  label: "nav.home" | "nav.features" | "nav.pricing" | "nav.login";
+  action: () => void;
+};
+
 interface BottomNavProps {
   onLoginClick: () => void;
 }
@@ -9,11 +15,27 @@ export function BottomNav({ onLoginClick }: BottomNavProps) {
   const { t } = useTranslation();
   const [active, setActive] = useState(0);
 
-  const tabs = [
-    { icon: "🏠", labelKey: "nav.home", action: () => { setActive(0); window.scrollTo({ top: 0, behavior: "smooth" }); } },
-    { icon: "✨", labelKey: "nav.features", action: () => { setActive(1); document.getElementById("features")?.scrollIntoView({ behavior: "smooth" }); } },
-    { icon: "💰", labelKey: "nav.pricing", action: () => { setActive(2); document.getElementById("pricing")?.scrollIntoView({ behavior: "smooth" }); } },
-    { icon: "👤", labelKey: "nav.login", action: () => { setActive(3); onLoginClick(); } },
+  const tabs: NavTab[] = [
+    {
+      icon: "🏠",
+      label: "nav.home",
+      action: () => { setActive(0); window.scrollTo({ top: 0, behavior: "smooth" }); },
+    },
+    {
+      icon: "✨",
+      label: "nav.features",
+      action: () => { setActive(1); document.getElementById("features")?.scrollIntoView({ behavior: "smooth" }); },
+    },
+    {
+      icon: "💰",
+      label: "nav.pricing",
+      action: () => { setActive(2); document.getElementById("pricing")?.scrollIntoView({ behavior: "smooth" }); },
+    },
+    {
+      icon: "👤",
+      label: "nav.login",
+      action: () => { setActive(3); onLoginClick(); },
+    },
   ];
 
   return (
@@ -30,7 +52,7 @@ export function BottomNav({ onLoginClick }: BottomNavProps) {
     }}>
       {tabs.map((tab, i) => (
         <button
-          key={tab.labelKey}
+          key={tab.label}
           onClick={tab.action}
           style={{
             background: "none", border: "none", cursor: "pointer",
@@ -41,7 +63,7 @@ export function BottomNav({ onLoginClick }: BottomNavProps) {
           }}
         >
           <span style={{ fontSize: "1.3rem" }}>{tab.icon}</span>
-          <span>{t(tab.labelKey as any)}</span>
+          <span>{t(tab.label)}</span>
         </button>
       ))}
     </nav>

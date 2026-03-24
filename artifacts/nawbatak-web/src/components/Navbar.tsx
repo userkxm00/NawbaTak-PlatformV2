@@ -43,6 +43,7 @@ export function Navbar({ onLoginClick }: NavbarProps) {
 
   return (
     <motion.nav
+      className="nawbatak-navbar"
       initial={{ y: -80, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       transition={{ duration: 0.5, ease: "easeOut" }}
@@ -228,9 +229,11 @@ export function Navbar({ onLoginClick }: NavbarProps) {
         @media (min-width: 768px) {
           .desktop-nav { display: flex !important; }
           .mobile-menu-btn { display: none !important; }
+          .nawbatak-navbar { display: flex !important; }
         }
         @media (max-width: 767px) {
           .desktop-nav { display: none !important; }
+          .nawbatak-navbar { display: none !important; }
         }
       `}</style>
     </motion.nav>

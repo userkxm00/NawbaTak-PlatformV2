@@ -10,12 +10,25 @@ const particles = Array.from({ length: 20 }, (_, i) => ({
   delay: Math.random() * 4,
 }));
 
+const wordVariants = {
+  hidden: { opacity: 0, y: 40 },
+  visible: (i: number) => ({
+    opacity: 1,
+    y: 0,
+    transition: { duration: 0.5, delay: i * 0.12, ease: "easeOut" },
+  }),
+};
+
 export function Hero({ onLoginClick }: { onLoginClick: () => void }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const isRTL = i18n.language === "ar";
 
   const scrollTo = (id: string) => {
     document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
   };
+
+  const headingText: string = t("hero.heading");
+  const words = headingText.split(" ");
 
   return (
     <section
@@ -73,23 +86,37 @@ export function Hero({ onLoginClick }: { onLoginClick: () => void }) {
           {t("hero.badge")}
         </motion.div>
 
-        <motion.h1
-          initial={{ opacity: 0, y: 30 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6, delay: 0.1 }}
+        <h1
           style={{
             fontSize: "clamp(2.5rem, 8vw, 5.5rem)",
             fontWeight: 900,
             lineHeight: 1.1,
             marginBottom: "24px",
-            background: "linear-gradient(135deg, #F0C060 0%, #C9982A 50%, #EAEAEA 100%)",
-            WebkitBackgroundClip: "text",
-            WebkitTextFillColor: "transparent",
-            backgroundClip: "text",
+            display: "flex",
+            flexWrap: "wrap",
+            justifyContent: "center",
+            gap: isRTL ? "0.3em" : "0.25em",
           }}
         >
-          {t("hero.heading")}
-        </motion.h1>
+          {words.map((word, i) => (
+            <motion.span
+              key={i}
+              custom={i}
+              variants={wordVariants}
+              initial="hidden"
+              animate="visible"
+              style={{
+                background: "linear-gradient(135deg, #F0C060 0%, #C9982A 50%, #EAEAEA 100%)",
+                WebkitBackgroundClip: "text",
+                WebkitTextFillColor: "transparent",
+                backgroundClip: "text",
+                display: "inline-block",
+              }}
+            >
+              {word}
+            </motion.span>
+          ))}
+        </h1>
 
         <motion.p
           initial={{ opacity: 0, y: 20 }}
@@ -122,7 +149,7 @@ export function Hero({ onLoginClick }: { onLoginClick: () => void }) {
           </button>
           <button
             className="outline-btn"
-            onClick={onLoginClick}
+            onClick={() => scrollTo("how-it-works")}
             style={{ padding: "14px 32px", fontSize: "1rem", borderRadius: "12px" }}
           >
             {t("hero.ctaCustomer")} ←

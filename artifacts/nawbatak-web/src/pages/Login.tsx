@@ -65,7 +65,7 @@ export function LoginPage({ onBack }: { onBack: () => void }) {
         </div>
 
         <p style={{ textAlign: "center", color: "var(--text-muted)", fontSize: "0.8rem", marginTop: "24px" }}>
-          {t("pricing.noCreditCard" as any) || "لا بطاقة بنكية مطلوبة"}
+          {t("cta.noCreditCard")}
         </p>
 
         <button
