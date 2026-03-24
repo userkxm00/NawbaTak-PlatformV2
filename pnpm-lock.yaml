@@ -404,6 +404,15 @@ importers:
 
   artifacts/nawbatak-web:
     dependencies:
+      '@supabase/supabase-js':
+        specifier: 'catalog:'
+        version: 2.99.3
+      '@workspace/supabase':
+        specifier: workspace:*
+        version: link:../../lib/supabase
+      '@workspace/types':
+        specifier: workspace:*
+        version: link:../../lib/types
       canvas-confetti:
         specifier: ^1.9.4
         version: 1.9.4

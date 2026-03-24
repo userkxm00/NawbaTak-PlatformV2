@@ -1,5 +1,7 @@
 import { useState, useEffect } from "react";
 import { useTranslation } from "react-i18next";
+import { Router, Switch, Route, Redirect, useLocation } from "wouter";
+import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { LoadingScreen } from "./components/LoadingScreen";
 import { Navbar } from "./components/Navbar";
 import { Hero } from "./components/Hero";
@@ -11,14 +13,15 @@ import { Stats } from "./components/Stats";
 import { CTA } from "./components/CTA";
 import { Footer } from "./components/Footer";
 import { BottomNav } from "./components/BottomNav";
-import { LoginPage } from "./pages/Login";
 import { MobileLangSwitcher } from "./components/MobileLangSwitcher";
-
-type Page = "home" | "login";
-
-export const navigate = (page: Page) => {
-  window.dispatchEvent(new CustomEvent("nawbatak:navigate", { detail: page }));
-};
+import { CustomerLoginPage } from "./pages/customer/LoginPage";
+import { CustomerHomePage } from "./pages/customer/HomePage";
+import { SalonPage } from "./pages/customer/SalonPage";
+import { BookingPage } from "./pages/customer/BookingPage";
+import { QueueTrackerPage } from "./pages/customer/QueueTrackerPage";
+import { BookingsPage } from "./pages/customer/BookingsPage";
+import { NotificationsPage } from "./pages/customer/NotificationsPage";
+import { ProfilePage } from "./pages/customer/ProfilePage";
 
 function useIsMobile() {
   const [mobile, setMobile] = useState(window.innerWidth < 768);
@@ -30,20 +33,38 @@ function useIsMobile() {
   return mobile;
 }
 
-function App() {
-  const [loaded, setLoaded] = useState(false);
-  const [page, setPage] = useState<Page>("home");
-  const { i18n } = useTranslation();
-  const isMobile = useIsMobile();
+function ProtectedRoute({ children }: { children: React.ReactNode }) {
+  const { user, loading } = useAuth();
+  const [, navigate] = useLocation();
 
-  useEffect(() => {
-    const handler = (e: Event) => {
-      setPage((e as CustomEvent<Page>).detail);
-      window.scrollTo({ top: 0, behavior: "smooth" });
-    };
-    window.addEventListener("nawbatak:navigate", handler);
-    return () => window.removeEventListener("nawbatak:navigate", handler);
-  }, []);
+  if (loading) {
+    return (
+      <div style={{ minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center", background: "var(--bg-dark)" }}>
+        <div style={{ textAlign: "center" }}>
+          <div style={{
+            width: 48, height: 48, borderRadius: "50%",
+            border: "3px solid rgba(201,152,42,0.3)",
+            borderTopColor: "var(--gold)",
+            animation: "spin 0.8s linear infinite",
+            margin: "0 auto",
+          }} />
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Redirect to="/login" />;
+  }
+
+  return <>{children}</>;
+}
+
+function LandingPage() {
+  const { i18n } = useTranslation();
+  const { user } = useAuth();
+  const [, navigate] = useLocation();
+  const isMobile = useIsMobile();
 
   useEffect(() => {
     const lang = i18n.language;
@@ -57,32 +78,81 @@ function App() {
         : "NawbaTak — Smart Barbershop Management in Algeria";
   }, [i18n.language]);
 
+  const goToLogin = () => navigate("/login");
+
+  return (
+    <>
+      <Navbar onLoginClick={user ? () => navigate("/app") : goToLogin} />
+      <main>
+        <Hero onLoginClick={user ? () => navigate("/app") : goToLogin} />
+        <HowItWorks />
+        <Features />
+        <Stats />
+        <Pricing onLoginClick={user ? () => navigate("/app") : goToLogin} />
+        <Testimonials />
+        <CTA />
+      </main>
+      <Footer />
+      {isMobile && <BottomNav onLoginClick={user ? () => navigate("/app") : goToLogin} />}
+      {isMobile && <MobileLangSwitcher />}
+    </>
+  );
+}
+
+function AppRoutes() {
+  const [loaded, setLoaded] = useState(false);
+
   return (
     <>
       <div className="grain-overlay" />
       <LoadingScreen onComplete={() => setLoaded(true)} />
       <div style={{ opacity: loaded ? 1 : 0, transition: "opacity 0.4s ease" }}>
-        {page === "login" ? (
-          <LoginPage onBack={() => setPage("home")} />
-        ) : (
-          <>
-            <Navbar onLoginClick={() => setPage("login")} />
-            <main>
-              <Hero onLoginClick={() => setPage("login")} />
-              <HowItWorks />
-              <Features />
-              <Stats />
-              <Pricing onLoginClick={() => setPage("login")} />
-              <Testimonials />
-              <CTA />
-            </main>
-            <Footer />
-            {isMobile && <BottomNav onLoginClick={() => setPage("login")} />}
-            {isMobile && <MobileLangSwitcher />}
-          </>
-        )}
+        <Switch>
+          <Route path="/" component={LandingPage} />
+          <Route path="/login" component={CustomerLoginPage} />
+          <Route path="/app">
+            <ProtectedRoute><CustomerHomePage /></ProtectedRoute>
+          </Route>
+          <Route path="/app/salon/:slug">
+            {(params) => (
+              <ProtectedRoute><SalonPage /></ProtectedRoute>
+            )}
+          </Route>
+          <Route path="/app/book/:salonId">
+            {(params) => (
+              <ProtectedRoute><BookingPage /></ProtectedRoute>
+            )}
+          </Route>
+          <Route path="/app/queue/:entryId">
+            {(params) => (
+              <ProtectedRoute><QueueTrackerPage /></ProtectedRoute>
+            )}
+          </Route>
+          <Route path="/app/bookings">
+            <ProtectedRoute><BookingsPage /></ProtectedRoute>
+          </Route>
+          <Route path="/app/notifications">
+            <ProtectedRoute><NotificationsPage /></ProtectedRoute>
+          </Route>
+          <Route path="/app/profile">
+            <ProtectedRoute><ProfilePage /></ProtectedRoute>
+          </Route>
+          <Route>
+            <Redirect to="/" />
+          </Route>
+        </Switch>
       </div>
     </>
+  );
+}
+
+function App() {
+  return (
+    <AuthProvider>
+      <Router>
+        <AppRoutes />
+      </Router>
+    </AuthProvider>
   );
 }
 

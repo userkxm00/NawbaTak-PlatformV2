@@ -1,0 +1,159 @@
+import { useState, useEffect } from "react";
+import { motion } from "framer-motion";
+import { useTranslation } from "react-i18next";
+import { useLocation } from "wouter";
+import { supabase } from "../../lib/supabase";
+import { useAuth } from "../../contexts/AuthContext";
+import type { Database } from "@workspace/types";
+import { AppShell } from "../../components/customer/AppShell";
+
+type Profile = Database["public"]["Tables"]["profiles"]["Row"];
+
+const LANG_OPTIONS = [
+  { code: "ar", label: "العربية", dir: "rtl" },
+  { code: "fr", label: "Français", dir: "ltr" },
+  { code: "en", label: "English", dir: "ltr" },
+];
+
+export function ProfilePage() {
+  const { t, i18n } = useTranslation();
+  const { user } = useAuth();
+  const [, navigate] = useLocation();
+  const [fullName, setFullName] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    if (!user) return;
+    supabase.from("profiles").select("*").eq("id", user.id).single().then(({ data }) => {
+      if (data) setFullName(data.full_name ?? "");
+    });
+  }, [user]);
+
+  const saveProfile = async () => {
+    if (!user) return;
+    setSaving(true);
+    await supabase.from("profiles").upsert({ id: user.id, full_name: fullName }, { onConflict: "id" });
+    setSaving(false);
+    setSaved(true);
+    setTimeout(() => setSaved(false), 2000);
+  };
+
+  const logout = async () => {
+    await supabase.auth.signOut();
+    navigate("/");
+  };
+
+  const setLanguage = (lang: string) => {
+    i18n.changeLanguage(lang);
+    localStorage.setItem("nawbatak_lang", lang);
+    const dir = LANG_OPTIONS.find((l) => l.code === lang)?.dir ?? "ltr";
+    document.documentElement.dir = dir;
+    document.documentElement.lang = lang;
+  };
+
+  return (
+    <AppShell title={t("app.profile")}>
+      <div style={{ padding: "24px 16px", maxWidth: "480px", margin: "0 auto" }}>
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }}>
+          <div style={{ textAlign: "center", marginBottom: "32px" }}>
+            <div style={{
+              width: "80px", height: "80px", borderRadius: "50%",
+              background: "linear-gradient(135deg, #F0C060, #C9982A)",
+              display: "flex", alignItems: "center", justifyContent: "center",
+              fontSize: "2rem", fontWeight: 700, color: "#0F0F14",
+              margin: "0 auto 12px",
+              border: "3px solid rgba(201,152,42,0.3)",
+            }}>
+              {fullName ? fullName.charAt(0).toUpperCase() : "👤"}
+            </div>
+            <p style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>
+              {user?.phone ?? t("app.noPhone")}
+            </p>
+          </div>
+
+          <section style={{ marginBottom: "24px" }}>
+            <h2 style={{ fontSize: "0.85rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: "12px" }}>
+              {t("app.editProfile")}
+            </h2>
+            <div className="glass-card" style={{ padding: "16px", display: "flex", flexDirection: "column", gap: "12px" }}>
+              <div>
+                <label style={{ display: "block", color: "var(--text-muted)", fontSize: "0.8rem", marginBottom: "6px" }}>
+                  {t("app.displayName")}
+                </label>
+                <input
+                  type="text"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  placeholder={t("app.yourName")}
+                  style={{
+                    width: "100%", padding: "12px 14px",
+                    background: "rgba(255,255,255,0.06)", border: "1px solid var(--border-subtle)",
+                    borderRadius: "10px", color: "var(--text-primary)", fontSize: "1rem",
+                    outline: "none", boxSizing: "border-box", transition: "border-color 0.2s",
+                  }}
+                  onFocus={(e) => { e.target.style.borderColor = "var(--border-gold)"; }}
+                  onBlur={(e) => { e.target.style.borderColor = "var(--border-subtle)"; }}
+                />
+              </div>
+              <button
+                onClick={saveProfile}
+                disabled={saving}
+                style={{
+                  padding: "12px", borderRadius: "10px", cursor: "pointer",
+                  background: saved ? "rgba(74,222,128,0.15)" : "rgba(201,152,42,0.15)",
+                  border: `1px solid ${saved ? "rgba(74,222,128,0.4)" : "var(--border-gold)"}`,
+                  color: saved ? "#4ade80" : "var(--gold)", fontWeight: 700, fontSize: "0.95rem",
+                  transition: "all 0.2s",
+                }}
+              >
+                {saving ? "..." : saved ? "✓ " + t("app.saved") : t("app.save")}
+              </button>
+            </div>
+          </section>
+
+          <section style={{ marginBottom: "24px" }}>
+            <h2 style={{ fontSize: "0.85rem", fontWeight: 700, color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: "12px" }}>
+              {t("app.language")}
+            </h2>
+            <div className="glass-card" style={{ padding: "8px" }}>
+              {LANG_OPTIONS.map((lang) => (
+                <button
+                  key={lang.code}
+                  onClick={() => setLanguage(lang.code)}
+                  style={{
+                    display: "flex", alignItems: "center", justifyContent: "space-between",
+                    width: "100%", padding: "12px 12px",
+                    background: i18n.language === lang.code ? "rgba(201,152,42,0.1)" : "transparent",
+                    border: "none", cursor: "pointer", borderRadius: "8px",
+                    color: i18n.language === lang.code ? "var(--gold)" : "var(--text-primary)",
+                    fontWeight: i18n.language === lang.code ? 700 : 400,
+                    transition: "all 0.2s", fontSize: "0.95rem",
+                  } as React.CSSProperties}
+                >
+                  <span>{lang.label}</span>
+                  {i18n.language === lang.code && <span style={{ color: "var(--gold)" }}>✓</span>}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section>
+            <button
+              onClick={logout}
+              style={{
+                width: "100%", padding: "14px", borderRadius: "12px", cursor: "pointer",
+                background: "rgba(248,113,113,0.08)", border: "1px solid rgba(248,113,113,0.3)",
+                color: "#f87171", fontWeight: 700, fontSize: "0.95rem", transition: "all 0.2s",
+              }}
+              onMouseEnter={(e) => { e.currentTarget.style.background = "rgba(248,113,113,0.18)"; }}
+              onMouseLeave={(e) => { e.currentTarget.style.background = "rgba(248,113,113,0.08)"; }}
+            >
+              🚪 {t("app.logout")}
+            </button>
+          </section>
+        </motion.div>
+      </div>
+    </AppShell>
+  );
+}

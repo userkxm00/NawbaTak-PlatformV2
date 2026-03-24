@@ -76,6 +76,9 @@
     "zod": "catalog:"
   },
   "dependencies": {
+    "@supabase/supabase-js": "catalog:",
+    "@workspace/supabase": "workspace:*",
+    "@workspace/types": "workspace:*",
     "canvas-confetti": "^1.9.4",
     "gsap": "^3.14.2",
     "i18next": "^25.10.4",
