@@ -35,9 +35,62 @@ export function BookingPage() {
   const [selectedService, setSelectedService] = useState<Service | null>(null);
   const [selectedBarber, setSelectedBarber] = useState<Barber | null>(null);
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().slice(0, 10));
-  const [selectedTime, setSelectedTime] = useState("10:00");
+  const [selectedTime, setSelectedTime] = useState<string | null>(null);
+  const [availableSlots, setAvailableSlots] = useState<string[]>([]);
+  const [loadingSlots, setLoadingSlots] = useState(false);
   const [confirmedQueueId, setConfirmedQueueId] = useState<string | null>(null);
   const [confirmedPosition, setConfirmedPosition] = useState(0);
+
+  const loadAvailableSlots = async (date: string) => {
+    if (!salon) return;
+    setLoadingSlots(true);
+    setSelectedTime(null);
+    const durMin = selectedService?.duration_minutes ?? 30;
+    const slotCount = Math.floor((9 * 60) / durMin);
+    const totalSlots: string[] = [];
+    const startHour = 9;
+    const endHour = 18;
+    for (let mins = startHour * 60; mins + durMin <= endHour * 60; mins += durMin) {
+      const h = Math.floor(mins / 60).toString().padStart(2, "0");
+      const m = (mins % 60).toString().padStart(2, "0");
+      totalSlots.push(`${h}:${m}`);
+    }
+    void slotCount;
+
+    let q = supabase
+      .from("appointments")
+      .select("appointment_datetime, duration_minutes")
+      .eq("salon_id", salon.id)
+      .gte("appointment_datetime", `${date}T00:00:00`)
+      .lte("appointment_datetime", `${date}T23:59:59`)
+      .not("status", "eq", "cancelled");
+    if (selectedBarber) {
+      q = q.eq("barber_id", selectedBarber.id);
+    }
+    const { data: booked } = await q;
+
+    const busyMinutes = new Set<number>();
+    for (const appt of booked ?? []) {
+      const dt = new Date(appt.appointment_datetime);
+      const startMin = dt.getHours() * 60 + dt.getMinutes();
+      const dur = appt.duration_minutes ?? durMin;
+      for (let m = startMin; m < startMin + dur; m++) {
+        busyMinutes.add(m);
+      }
+    }
+
+    const free = totalSlots.filter((slot) => {
+      const [h, m] = slot.split(":").map(Number);
+      const startMin = h * 60 + m;
+      for (let m2 = startMin; m2 < startMin + durMin; m2++) {
+        if (busyMinutes.has(m2)) return false;
+      }
+      return true;
+    });
+
+    setAvailableSlots(free);
+    setLoadingSlots(false);
+  };
 
   useEffect(() => {
     if (!salonId) return;
@@ -97,6 +150,7 @@ export function BookingPage() {
         setConfirmedPosition(nextPos);
         setStep("success");
       } else {
+        if (!selectedTime) throw new Error("Please select a time slot");
         const appointmentDatetime = `${selectedDate}T${selectedTime}:00`;
         const { error: aErr } = await supabase.from("appointments").insert({
           salon_id: salon.id,
@@ -154,7 +208,7 @@ export function BookingPage() {
             <AppointmentSuccess
               salonName={salon?.name ?? ""}
               date={selectedDate}
-              time={selectedTime}
+              time={selectedTime ?? ""}
               serviceName={selectedService ? getServiceName(selectedService) : null}
               price={selectedService?.price ?? null}
               onViewBookings={() => navigate("/app/bookings")}
@@ -295,29 +349,59 @@ export function BookingPage() {
                     type="date"
                     value={selectedDate}
                     min={new Date().toISOString().slice(0, 10)}
-                    onChange={(e) => setSelectedDate(e.target.value)}
+                    onChange={(e) => {
+                      setSelectedDate(e.target.value);
+                      loadAvailableSlots(e.target.value);
+                    }}
+                    onFocus={() => { if (availableSlots.length === 0) loadAvailableSlots(selectedDate); }}
                     style={{ width: "100%", padding: "12px 14px", background: "rgba(255,255,255,0.06)", border: "1px solid var(--border-subtle)", borderRadius: "10px", color: "var(--text-primary)", fontSize: "1rem", outline: "none", boxSizing: "border-box" }}
                   />
                 </div>
                 <div>
-                  <label style={{ display: "block", color: "var(--text-muted)", fontSize: "0.85rem", marginBottom: "6px" }}>{t("app.time")}</label>
-                  <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "8px" }}>
-                    {["09:00","09:30","10:00","10:30","11:00","11:30","14:00","14:30","15:00","15:30","16:00","16:30"].map((time) => (
-                      <button
-                        key={time}
-                        onClick={() => setSelectedTime(time)}
-                        style={{
-                          padding: "8px 4px", borderRadius: "8px", cursor: "pointer", fontSize: "0.8rem",
-                          border: `2px solid ${selectedTime === time ? "var(--gold)" : "var(--border-subtle)"}`,
-                          background: selectedTime === time ? "rgba(201,152,42,0.15)" : "rgba(255,255,255,0.03)",
-                          color: selectedTime === time ? "var(--gold)" : "var(--text-secondary)",
-                          fontWeight: selectedTime === time ? 700 : 400, transition: "all 0.15s",
-                        }}
-                      >{time}</button>
-                    ))}
-                  </div>
+                  <label style={{ display: "block", color: "var(--text-muted)", fontSize: "0.85rem", marginBottom: "6px" }}>
+                    {t("app.time")}
+                    {!loadingSlots && availableSlots.length > 0 && (
+                      <span style={{ color: "var(--gold)", marginInlineStart: "8px", fontSize: "0.75rem" }}>
+                        {availableSlots.length} {t("app.slotsAvailable")}
+                      </span>
+                    )}
+                  </label>
+                  {loadingSlots ? (
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "8px" }}>
+                      {Array.from({ length: 8 }).map((_, i) => (
+                        <div key={i} style={{ height: "36px", borderRadius: "8px", background: "rgba(255,255,255,0.05)", animation: "pulse 1.5s ease-in-out infinite" }} />
+                      ))}
+                    </div>
+                  ) : availableSlots.length === 0 && selectedDate ? (
+                    <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", textAlign: "center", padding: "20px" }}>
+                      {t("app.noSlotsAvailable")}
+                    </p>
+                  ) : availableSlots.length === 0 ? (
+                    <p style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>{t("app.selectDateFirst")}</p>
+                  ) : (
+                    <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: "8px" }}>
+                      {availableSlots.map((time) => (
+                        <button
+                          key={time}
+                          onClick={() => setSelectedTime(time)}
+                          style={{
+                            padding: "8px 4px", borderRadius: "8px", cursor: "pointer", fontSize: "0.8rem",
+                            border: `2px solid ${selectedTime === time ? "var(--gold)" : "var(--border-subtle)"}`,
+                            background: selectedTime === time ? "rgba(201,152,42,0.15)" : "rgba(255,255,255,0.03)",
+                            color: selectedTime === time ? "var(--gold)" : "var(--text-secondary)",
+                            fontWeight: selectedTime === time ? 700 : 400, transition: "all 0.15s",
+                          }}
+                        >{time}</button>
+                      ))}
+                    </div>
+                  )}
                 </div>
-                <button onClick={next} className="gold-btn" style={{ padding: "14px", borderRadius: "12px", fontWeight: 700 }}>{t("app.continue")}</button>
+                <button
+                  onClick={next}
+                  disabled={!selectedTime}
+                  className="gold-btn"
+                  style={{ padding: "14px", borderRadius: "12px", fontWeight: 700, opacity: selectedTime ? 1 : 0.5 }}
+                >{t("app.continue")}</button>
               </div>
             </StepWrapper>
           )}
@@ -344,7 +428,7 @@ export function BookingPage() {
                 {bookingType === "appointment" && (
                   <>
                     <ConfirmRow label={t("app.date")} value={selectedDate} />
-                    <ConfirmRow label={t("app.time")} value={selectedTime} />
+                    <ConfirmRow label={t("app.time")} value={selectedTime ?? ""} />
                   </>
                 )}
                 {selectedService && (

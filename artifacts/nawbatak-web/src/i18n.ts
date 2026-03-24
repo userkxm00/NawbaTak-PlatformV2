@@ -238,6 +238,13 @@ const ar = {
     viewMyBookings: "عرض حجوزاتي",
     phoneNumber: "رقم الهاتف",
     noServices: "لا توجد خدمات متاحة",
+    listView: "قائمة",
+    mapView: "خريطة",
+    salonsFound: "صالون",
+    mapComingSoon: "عرض الخريطة قيد التطوير — ستتمكن قريباً من رؤية الصالونات على الخريطة",
+    slotsAvailable: "موعد متاح",
+    noSlotsAvailable: "لا توجد مواعيد متاحة لهذا اليوم",
+    selectDateFirst: "اختر تاريخاً لعرض المواعيد المتاحة",
   },
 };
 
@@ -478,6 +485,13 @@ const fr = {
     viewMyBookings: "Voir mes réservations",
     phoneNumber: "Numéro de téléphone",
     noServices: "Aucun service disponible",
+    listView: "Liste",
+    mapView: "Carte",
+    salonsFound: "salon(s)",
+    mapComingSoon: "Vue carte en cours de développement — bientôt vous pourrez voir les salons sur la carte",
+    slotsAvailable: "créneau(x) disponible(s)",
+    noSlotsAvailable: "Aucun créneau disponible pour cette date",
+    selectDateFirst: "Sélectionnez une date pour voir les créneaux disponibles",
   },
 };
 
@@ -718,6 +732,13 @@ const en = {
     viewMyBookings: "View My Bookings",
     phoneNumber: "Phone Number",
     noServices: "No services available",
+    listView: "List",
+    mapView: "Map",
+    salonsFound: "salon(s) found",
+    mapComingSoon: "Map view coming soon — you'll be able to see salons on the map",
+    slotsAvailable: "slot(s) available",
+    noSlotsAvailable: "No available slots for this date",
+    selectDateFirst: "Select a date to see available time slots",
   },
 };
 

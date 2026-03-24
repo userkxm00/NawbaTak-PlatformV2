@@ -63,7 +63,7 @@ export function QueueTrackerPage() {
       setLoading(false);
 
       channelRef.current = supabase
-        .channel(`salon_queue:${typed.salon_id}`)
+        .channel(`queue:${typed.salon_id}`)
         .on("postgres_changes", {
           event: "UPDATE",
           schema: "public",
