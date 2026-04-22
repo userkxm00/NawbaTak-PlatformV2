@@ -24,7 +24,9 @@ export function CustomerLoginPage() {
     if (returnTo) { navigate(returnTo); return; }
     const { data: profile } = await supabase.from("profiles").select("role").eq("id", userId).single();
     const role = profile?.role ?? "customer";
-    if (role === "barber" || role === "admin") {
+    if (role === "admin") {
+      navigate("/admin");
+    } else if (role === "barber") {
       const { data: barberRec } = await supabase.from("barbers").select("id").eq("profile_id", userId).single();
       const { data: ownedSalon } = await supabase.from("salons").select("id").eq("owner_id", userId).single();
       navigate(!barberRec && !ownedSalon ? "/dashboard/onboarding" : "/dashboard/home");
