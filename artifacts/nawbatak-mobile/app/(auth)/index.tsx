@@ -1,7 +1,7 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
-  KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator,
+  KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator, Linking,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
@@ -12,6 +12,21 @@ import { useLang } from "@/context/LanguageContext";
 import { Ionicons } from "@expo/vector-icons";
 
 type Mode = "signin" | "signup";
+type Role = "customer" | "barber";
+
+interface Contacts {
+  telegram?: string;
+  whatsapp?: string;
+  instagram?: string;
+}
+
+async function callAdminApi(action: string, payload: Record<string, unknown>) {
+  const { data, error } = await supabase.functions.invoke("admin-api", {
+    body: { action, payload },
+  });
+  if (error) throw error;
+  return data;
+}
 
 export default function AuthScreen() {
   const insets = useSafeAreaInsets();
@@ -20,9 +35,29 @@ export default function AuthScreen() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
+  const [role, setRole] = useState<Role>("customer");
+  const [licenseKey, setLicenseKey] = useState("");
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [contacts, setContacts] = useState<Contacts | null>(null);
+
+  useEffect(() => {
+    callAdminApi("settings/get-contacts", {})
+      .then((res) => {
+        if (res?.data) setContacts(res.data);
+      })
+      .catch(() => {});
+  }, []);
+
+  const resetForm = () => {
+    setError(null);
+    setName("");
+    setEmail("");
+    setPassword("");
+    setRole("customer");
+    setLicenseKey("");
+  };
 
   const handleSubmit = async () => {
     setError(null);
@@ -52,26 +87,72 @@ export default function AuthScreen() {
         setError(t("authFillAll"));
         return;
       }
-      const { data, error: err } = await supabase.auth.signUp({ email: email.trim(), password });
-      if (err) {
+
+      if (role === "barber") {
+        if (!licenseKey.trim()) {
+          setLoading(false);
+          setError(t("authLicenseKeyRequired"));
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+          return;
+        }
+        try {
+          const validateRes = await callAdminApi("license-keys/validate", { key: licenseKey.trim() });
+          if (!validateRes?.data?.valid) {
+            setLoading(false);
+            setError(t("authLicenseKeyInvalid"));
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+            return;
+          }
+        } catch {
+          setLoading(false);
+          setError(t("authLicenseKeyInvalid"));
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+          return;
+        }
+      }
+
+      const { data, error: signUpErr } = await supabase.auth.signUp({ email: email.trim(), password });
+      if (signUpErr) {
         setLoading(false);
-        setError(err.message);
+        setError(signUpErr.message);
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
         return;
       }
+
       if (data.user) {
-        await supabase.from("profiles").upsert({
+        const { error: profileErr } = await supabase.from("profiles").upsert({
           id: data.user.id,
           full_name: name.trim(),
-          role: "customer" as const,
+          role: role,
           language: "ar" as const,
         }, { onConflict: "id" });
+
+        if (profileErr) {
+          setLoading(false);
+          setError(profileErr.message);
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+          return;
+        }
+
+        if (role === "barber") {
+          try {
+            await callAdminApi("license-keys/activate", { key: licenseKey.trim(), profile_id: data.user.id });
+          } catch {
+            setLoading(false);
+            setError(t("authLicenseKeyInvalid"));
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+            return;
+          }
+        }
       }
+
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setLoading(false);
       router.replace("/(tabs)");
     }
   };
+
+  const hasContacts = contacts && (contacts.telegram || contacts.whatsapp || contacts.instagram);
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
@@ -91,7 +172,7 @@ export default function AuthScreen() {
           <View style={styles.modeToggle}>
             <TouchableOpacity
               style={[styles.modeBtn, mode === "signin" && styles.modeBtnActive]}
-              onPress={() => { setMode("signin"); setError(null); }}
+              onPress={() => { setMode("signin"); resetForm(); }}
               activeOpacity={0.8}
             >
               <Text style={[styles.modeBtnText, mode === "signin" && styles.modeBtnTextActive]}>
@@ -100,7 +181,7 @@ export default function AuthScreen() {
             </TouchableOpacity>
             <TouchableOpacity
               style={[styles.modeBtn, mode === "signup" && styles.modeBtnActive]}
-              onPress={() => { setMode("signup"); setError(null); }}
+              onPress={() => { setMode("signup"); resetForm(); }}
               activeOpacity={0.8}
             >
               <Text style={[styles.modeBtnText, mode === "signup" && styles.modeBtnTextActive]}>
@@ -111,18 +192,56 @@ export default function AuthScreen() {
 
           <View style={styles.form}>
             {mode === "signup" && (
-              <View style={styles.inputWrap}>
-                <Text style={styles.inputLabel}>{t("name")}</Text>
-                <TextInput
-                  style={styles.input}
-                  value={name}
-                  onChangeText={setName}
-                  placeholder={t("authNamePlaceholder")}
-                  placeholderTextColor={COLORS.textMuted}
-                  autoCapitalize="words"
-                  textAlign="right"
-                />
-              </View>
+              <>
+                <View style={styles.inputWrap}>
+                  <Text style={styles.inputLabel}>{t("name")}</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={name}
+                    onChangeText={setName}
+                    placeholder={t("authNamePlaceholder")}
+                    placeholderTextColor={COLORS.textMuted}
+                    autoCapitalize="words"
+                    textAlign="right"
+                  />
+                </View>
+
+                <View style={styles.inputWrap}>
+                  <Text style={styles.inputLabel}>{t("authRoleSelect")}</Text>
+                  <View style={styles.roleToggle}>
+                    <TouchableOpacity
+                      style={[styles.roleBtn, role === "customer" && styles.roleBtnActive]}
+                      onPress={() => { setRole("customer"); setLicenseKey(""); setError(null); }}
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons
+                        name="person-outline"
+                        size={16}
+                        color={role === "customer" ? "#1A1A24" : COLORS.textMuted}
+                        style={styles.roleIcon}
+                      />
+                      <Text style={[styles.roleBtnText, role === "customer" && styles.roleBtnTextActive]}>
+                        {t("authRoleCustomer")}
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.roleBtn, role === "barber" && styles.roleBtnActive]}
+                      onPress={() => { setRole("barber"); setError(null); }}
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons
+                        name="cut-outline"
+                        size={16}
+                        color={role === "barber" ? "#1A1A24" : COLORS.textMuted}
+                        style={styles.roleIcon}
+                      />
+                      <Text style={[styles.roleBtnText, role === "barber" && styles.roleBtnTextActive]}>
+                        {t("authRoleBarber")}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </>
             )}
 
             <View style={styles.inputWrap}>
@@ -162,6 +281,67 @@ export default function AuthScreen() {
                 </TouchableOpacity>
               </View>
             </View>
+
+            {mode === "signup" && role === "barber" && (
+              <>
+                <View style={styles.inputWrap}>
+                  <Text style={styles.inputLabel}>{t("authLicenseKey")}</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={licenseKey}
+                    onChangeText={(v) => setLicenseKey(v.toUpperCase())}
+                    placeholder={t("authLicenseKeyPlaceholder")}
+                    placeholderTextColor={COLORS.textMuted}
+                    autoCapitalize="characters"
+                    autoCorrect={false}
+                    textAlign="left"
+                  />
+                  <Text style={styles.inputHint}>{t("authLicenseKeyHint")}</Text>
+                </View>
+
+                {hasContacts && (
+                  <View style={styles.contactsBox}>
+                    <View style={styles.contactsHeader}>
+                      <Ionicons name="key-outline" size={14} color={COLORS.gold} />
+                      <Text style={styles.contactsTitle}>{t("authNoLicenseTitle")}</Text>
+                    </View>
+                    <Text style={styles.contactsDesc}>{t("authNoLicenseDesc")}</Text>
+                    <View style={styles.contactsBtns}>
+                      {contacts?.telegram ? (
+                        <TouchableOpacity
+                          style={styles.contactBtn}
+                          onPress={() => Linking.openURL(`https://t.me/${contacts.telegram!.replace(/^@/, "")}`)}
+                          activeOpacity={0.8}
+                        >
+                          <Ionicons name="paper-plane-outline" size={15} color={COLORS.gold} />
+                          <Text style={styles.contactBtnText}>{t("authContactTelegram")}</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                      {contacts?.whatsapp ? (
+                        <TouchableOpacity
+                          style={styles.contactBtn}
+                          onPress={() => Linking.openURL(`https://wa.me/${contacts.whatsapp!.replace(/\D/g, "")}`)}
+                          activeOpacity={0.8}
+                        >
+                          <Ionicons name="logo-whatsapp" size={15} color={COLORS.gold} />
+                          <Text style={styles.contactBtnText}>{t("authContactWhatsapp")}</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                      {contacts?.instagram ? (
+                        <TouchableOpacity
+                          style={styles.contactBtn}
+                          onPress={() => Linking.openURL(`https://instagram.com/${contacts.instagram!.replace(/^@/, "")}`)}
+                          activeOpacity={0.8}
+                        >
+                          <Ionicons name="logo-instagram" size={15} color={COLORS.gold} />
+                          <Text style={styles.contactBtnText}>{t("authContactInstagram")}</Text>
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+                  </View>
+                )}
+              </>
+            )}
 
             {error && <Text style={styles.error}>{error}</Text>}
 
@@ -273,6 +453,12 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     fontFamily: "Inter_400Regular",
   },
+  inputHint: {
+    fontFamily: "Tajawal_400Regular",
+    fontSize: 11,
+    color: COLORS.textMuted,
+    textAlign: "right",
+  },
   passRow: {
     flexDirection: "row",
   },
@@ -284,6 +470,85 @@ const styles = StyleSheet.create({
     borderBottomRightRadius: 12,
     paddingHorizontal: 14,
     justifyContent: "center",
+  },
+  roleToggle: {
+    flexDirection: "row",
+    backgroundColor: COLORS.surface2,
+    borderRadius: 12,
+    padding: 4,
+    gap: 4,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  roleBtn: {
+    flex: 1,
+    flexDirection: "row",
+    paddingVertical: 10,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+  },
+  roleBtnActive: {
+    backgroundColor: COLORS.gold,
+  },
+  roleBtnText: {
+    fontFamily: "Tajawal_500Medium",
+    fontSize: 14,
+    color: COLORS.textMuted,
+  },
+  roleBtnTextActive: {
+    color: "#1A1A24",
+    fontFamily: "Tajawal_700Bold",
+  },
+  roleIcon: {
+    marginRight: 2,
+  },
+  contactsBox: {
+    backgroundColor: "rgba(201,152,42,0.06)",
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.borderGold,
+    padding: 14,
+    gap: 8,
+  },
+  contactsHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  contactsTitle: {
+    fontFamily: "Tajawal_700Bold",
+    fontSize: 13,
+    color: COLORS.gold,
+  },
+  contactsDesc: {
+    fontFamily: "Tajawal_400Regular",
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    textAlign: "right",
+  },
+  contactsBtns: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginTop: 4,
+  },
+  contactBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    backgroundColor: COLORS.surface2,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderWidth: 1,
+    borderColor: COLORS.borderGold,
+  },
+  contactBtnText: {
+    fontFamily: "Tajawal_500Medium",
+    fontSize: 12,
+    color: COLORS.gold,
   },
   btn: {
     backgroundColor: COLORS.gold,
