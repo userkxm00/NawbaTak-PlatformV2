@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { AdminShell } from "../../components/admin/AdminShell";
-import { callAdminApi } from "../../lib/adminApi";
+import { supabase } from "../../lib/supabase";
 
 type Plan = "basic" | "pro" | "premium";
 
@@ -16,7 +16,6 @@ interface LicenseKey {
   notes: string | null;
   is_active: boolean;
   created_at: string;
-  profiles?: { full_name: string } | null;
 }
 
 const PLAN_LABELS: Record<Plan, string> = { basic: "أساسي 🥉", pro: "برو 🥈", premium: "مميز 🥇" };
@@ -27,6 +26,12 @@ const DURATION_PRESETS = [
   { label: "شهر", days: 30 }, { label: "3 أشهر", days: 90 }, { label: "6 أشهر", days: 180 },
   { label: "سنة", days: 365 }, { label: "سنتان", days: 730 }, { label: "3 سنوات", days: 1095 },
 ];
+
+function generateKey(): string {
+  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  const seg = () => Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+  return `NWT-${seg()}-${seg()}-${seg()}`;
+}
 
 function CreateKeyModal({ onClose, onCreated }: { onClose: () => void; onCreated: (k: LicenseKey) => void }) {
   const [plan, setPlan] = useState<Plan>("basic");
@@ -40,19 +45,33 @@ function CreateKeyModal({ onClose, onCreated }: { onClose: () => void; onCreated
   const [error, setError] = useState<string | null>(null);
 
   const handleCreate = async () => {
-    const days = isLifetime ? undefined : (useCustomDays ? parseInt(customDays) || 30 : durationDays);
+    const days = isLifetime ? null : (useCustomDays ? parseInt(customDays) || 30 : durationDays);
     if (!isLifetime && (!days || days < 1)) { setError("أدخل مدة صحيحة"); return; }
     if (maxUses < 1) { setError("الحد الأدنى للاستخدام هو 1"); return; }
     setLoading(true);
     setError(null);
-    try {
-      const data = await callAdminApi<LicenseKey>("license-keys/create", {
-        plan, duration_days: days, is_lifetime: isLifetime, max_uses: maxUses, notes,
-      });
-      onCreated(data);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "فشل الإنشاء");
+
+    const key = generateKey();
+    const { data: { session } } = await supabase.auth.getSession();
+
+    const { data, error: dbErr } = await supabase.from("license_keys").insert({
+      key,
+      plan,
+      duration_days: days,
+      is_lifetime: isLifetime,
+      max_uses: maxUses,
+      notes: notes.trim() || null,
+      created_by: session?.user.id ?? null,
+      is_active: true,
+      used_count: 0,
+    }).select().single();
+
+    if (dbErr) {
+      setError(dbErr.message.includes("relation") ? "جدول license_keys غير موجود — يرجى تشغيل SQL Migration أولاً" : dbErr.message);
+      setLoading(false);
+      return;
     }
+    onCreated(data as LicenseKey);
     setLoading(false);
   };
 
@@ -65,7 +84,7 @@ function CreateKeyModal({ onClose, onCreated }: { onClose: () => void; onCreated
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
         className="glass-card"
-        style={{ width: "100%", maxWidth: "520px", padding: "32px", display: "flex", flexDirection: "column", gap: "20px" }}
+        style={{ width: "100%", maxWidth: "520px", padding: "32px", display: "flex", flexDirection: "column", gap: "20px", maxHeight: "90vh", overflowY: "auto" }}
         onClick={(e) => e.stopPropagation()}
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
@@ -109,8 +128,7 @@ function CreateKeyModal({ onClose, onCreated }: { onClose: () => void; onCreated
               </div>
               <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
                 <input
-                  type="number" min={1}
-                  placeholder="أيام مخصصة..."
+                  type="number" min={1} placeholder="أيام مخصصة..."
                   value={useCustomDays ? customDays : ""}
                   onChange={e => { setCustomDays(e.target.value); setUseCustomDays(true); }}
                   onFocus={() => setUseCustomDays(true)}
@@ -127,7 +145,7 @@ function CreateKeyModal({ onClose, onCreated }: { onClose: () => void; onCreated
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
-          <label style={{ color: "var(--text-muted)", fontSize: "0.82rem" }}>عدد الاستخدامات (كم صالون يقدر يستخدم هذا المفتاح؟)</label>
+          <label style={{ color: "var(--text-muted)", fontSize: "0.82rem" }}>عدد الاستخدامات</label>
           <input
             type="number" min={1} value={maxUses}
             onChange={e => setMaxUses(Math.max(1, parseInt(e.target.value) || 1))}
@@ -152,7 +170,11 @@ function CreateKeyModal({ onClose, onCreated }: { onClose: () => void; onCreated
           />
         </div>
 
-        {error && <p style={{ color: "#f87171", fontSize: "0.82rem", margin: 0 }}>{error}</p>}
+        {error && (
+          <div style={{ padding: "10px 14px", borderRadius: "8px", background: "rgba(248,113,113,0.1)", border: "1px solid rgba(248,113,113,0.3)", color: "#f87171", fontSize: "0.82rem" }}>
+            ❌ {error}
+          </div>
+        )}
 
         <button onClick={handleCreate} disabled={loading} className="gold-btn" style={{
           padding: "14px", fontSize: "1rem", borderRadius: "10px", fontWeight: 700, opacity: loading ? 0.7 : 1,
@@ -168,7 +190,6 @@ function KeyCard({ k, onRevoke, onRestore, onDelete, onCopy }: {
   k: LicenseKey; onRevoke: () => void; onRestore: () => void; onDelete: () => void; onCopy: () => void;
 }) {
   const pct = k.max_uses > 0 ? (k.used_count / k.max_uses) * 100 : 0;
-  const isExpired = !k.is_lifetime && k.duration_days && false; // calculated from activation (not stored here)
 
   return (
     <motion.div
@@ -186,10 +207,9 @@ function KeyCard({ k, onRevoke, onRestore, onDelete, onCopy }: {
           <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
             <code style={{
               fontFamily: "monospace", fontSize: "1rem", fontWeight: 700,
-              color: k.is_active ? "var(--gold)" : "var(--text-muted)",
-              letterSpacing: "1px",
+              color: k.is_active ? "var(--gold)" : "var(--text-muted)", letterSpacing: "1px",
             }}>{k.key}</code>
-            <button onClick={onCopy} title="نسخ المفتاح" style={{
+            <button onClick={onCopy} title="نسخ" style={{
               background: "none", border: "none", cursor: "pointer", color: "var(--text-muted)", fontSize: "0.9rem", padding: "2px",
             }}>📋</button>
           </div>
@@ -215,7 +235,7 @@ function KeyCard({ k, onRevoke, onRestore, onDelete, onCopy }: {
           </div>
         </div>
         <div style={{ display: "flex", gap: "6px" }}>
-          <button onClick={onCopy} title="نسخ" style={{
+          <button onClick={onCopy} style={{
             padding: "6px 10px", borderRadius: "8px", border: "1px solid var(--border-subtle)",
             background: "transparent", cursor: "pointer", color: "var(--text-muted)", fontSize: "0.75rem",
           }}>نسخ</button>
@@ -240,25 +260,20 @@ function KeyCard({ k, onRevoke, onRestore, onDelete, onCopy }: {
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", gap: "4px" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <span style={{ color: "var(--text-muted)", fontSize: "0.78rem" }}>
-            الاستخدام: {k.used_count} / {k.max_uses}
-          </span>
-          <span style={{ color: "var(--text-muted)", fontSize: "0.78rem" }}>
-            {pct.toFixed(0)}%
-          </span>
+        <div style={{ display: "flex", justifyContent: "space-between" }}>
+          <span style={{ color: "var(--text-muted)", fontSize: "0.78rem" }}>الاستخدام: {k.used_count} / {k.max_uses}</span>
+          <span style={{ color: "var(--text-muted)", fontSize: "0.78rem" }}>{pct.toFixed(0)}%</span>
         </div>
         <div style={{ height: "4px", background: "rgba(255,255,255,0.08)", borderRadius: "4px", overflow: "hidden" }}>
           <div style={{
-            height: "100%", borderRadius: "4px",
-            width: `${Math.min(100, pct)}%`,
+            height: "100%", borderRadius: "4px", width: `${Math.min(100, pct)}%`,
             background: pct >= 100 ? "#ef4444" : pct >= 80 ? "#f59e0b" : "var(--gold)",
             transition: "width 0.4s",
           }} />
         </div>
       </div>
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "4px" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: "4px" }}>
         {k.notes && <span style={{ color: "var(--text-muted)", fontSize: "0.78rem", fontStyle: "italic" }}>📝 {k.notes}</span>}
         <span style={{ color: "var(--text-muted)", fontSize: "0.75rem", marginRight: "auto" }}>
           {new Date(k.created_at).toLocaleDateString("ar-DZ")}
@@ -271,32 +286,40 @@ function KeyCard({ k, onRevoke, onRestore, onDelete, onCopy }: {
 export function AdminLicenseKeysPage() {
   const [keys, setKeys] = useState<LicenseKey[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [filter, setFilter] = useState<"all" | "active" | "revoked">("all");
   const [copied, setCopied] = useState<string | null>(null);
 
   const load = async () => {
     setLoading(true);
-    const data = await callAdminApi<LicenseKey[]>("license-keys/list");
-    setKeys(data ?? []);
+    const { data, error: dbErr } = await supabase
+      .from("license_keys")
+      .select("*")
+      .order("created_at", { ascending: false });
+    if (dbErr) {
+      setError(dbErr.message.includes("relation") ? "جدول license_keys غير موجود بعد — يرجى تشغيل SQL Migration" : dbErr.message);
+    } else {
+      setKeys(data ?? []);
+    }
     setLoading(false);
   };
 
   useEffect(() => { load(); }, []);
 
   const handleRevoke = async (id: string) => {
-    await callAdminApi("license-keys/revoke", { id });
+    await supabase.from("license_keys").update({ is_active: false }).eq("id", id);
     setKeys(prev => prev.map(k => k.id === id ? { ...k, is_active: false } : k));
   };
 
   const handleRestore = async (id: string) => {
-    await callAdminApi("license-keys/restore", { id });
+    await supabase.from("license_keys").update({ is_active: true }).eq("id", id);
     setKeys(prev => prev.map(k => k.id === id ? { ...k, is_active: true } : k));
   };
 
   const handleDelete = async (id: string) => {
     if (!confirm("هل أنت متأكد من حذف هذا المفتاح نهائياً؟")) return;
-    await callAdminApi("license-keys/delete", { id });
+    await supabase.from("license_keys").delete().eq("id", id);
     setKeys(prev => prev.filter(k => k.id !== id));
   };
 
@@ -309,9 +332,6 @@ export function AdminLicenseKeysPage() {
   const filtered = keys.filter(k =>
     filter === "all" ? true : filter === "active" ? k.is_active : !k.is_active
   );
-
-  const totalActive = keys.filter(k => k.is_active).length;
-  const totalUsed = keys.reduce((s, k) => s + k.used_count, 0);
 
   return (
     <AdminShell>
@@ -326,12 +346,23 @@ export function AdminLicenseKeysPage() {
           }}>+ إنشاء مفتاح</button>
         </div>
 
+        {error && (
+          <div style={{
+            padding: "16px 20px", borderRadius: "12px", marginBottom: "20px",
+            background: "rgba(248,113,113,0.08)", border: "1px solid rgba(248,113,113,0.3)",
+            color: "#f87171", fontSize: "0.88rem",
+          }}>
+            ⚠️ {error}
+            <br /><span style={{ fontSize: "0.75rem", opacity: 0.7 }}>تأكد من تشغيل SQL Migration في Supabase Dashboard</span>
+          </div>
+        )}
+
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "12px", marginBottom: "24px" }}>
           {[
             { label: "إجمالي المفاتيح", value: keys.length, icon: "🔑" },
-            { label: "مفاتيح نشطة", value: totalActive, icon: "✅" },
-            { label: "مفاتيح ملغاة", value: keys.length - totalActive, icon: "🚫" },
-            { label: "إجمالي الاستخدامات", value: totalUsed, icon: "📊" },
+            { label: "مفاتيح نشطة", value: keys.filter(k => k.is_active).length, icon: "✅" },
+            { label: "مفاتيح ملغاة", value: keys.filter(k => !k.is_active).length, icon: "🚫" },
+            { label: "إجمالي الاستخدامات", value: keys.reduce((s, k) => s + k.used_count, 0), icon: "📊" },
           ].map(s => (
             <div key={s.label} style={{
               background: "rgba(255,255,255,0.04)", border: "1px solid var(--border-subtle)",
@@ -359,13 +390,13 @@ export function AdminLicenseKeysPage() {
 
         {loading ? (
           <div style={{ textAlign: "center", padding: "60px", color: "var(--text-muted)" }}>جاري التحميل...</div>
-        ) : filtered.length === 0 ? (
+        ) : filtered.length === 0 && !error ? (
           <div style={{
             textAlign: "center", padding: "60px", color: "var(--text-muted)",
             background: "rgba(255,255,255,0.02)", borderRadius: "16px", border: "1px dashed var(--border-subtle)",
           }}>
             <div style={{ fontSize: "2rem", marginBottom: "12px" }}>🔑</div>
-            <p>لا توجد مفاتيح ترخيص</p>
+            <p>لا توجد مفاتيح ترخيص بعد</p>
             <button onClick={() => setShowCreate(true)} style={{
               marginTop: "12px", padding: "8px 20px", borderRadius: "8px",
               background: "var(--gold)", border: "none", cursor: "pointer", color: "#1A1A24", fontWeight: 700,

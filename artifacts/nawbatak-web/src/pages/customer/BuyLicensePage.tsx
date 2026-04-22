@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Link, useSearch } from "wouter";
-import { callPublicAdminApi } from "../../lib/adminApi";
+import { supabase } from "../../lib/supabase";
 
 type Plan = "basic" | "pro" | "premium";
 
@@ -9,6 +9,13 @@ interface PricingConfig {
   basic: { monthly: number; yearly: number };
   pro: { monthly: number; yearly: number };
   premium: { monthly: number; yearly: number };
+}
+
+interface GiftKeyConfig {
+  enabled: boolean;
+  key: string;
+  label: string;
+  plan: Plan;
 }
 
 const DEFAULT_PRICING: PricingConfig = {
@@ -43,13 +50,21 @@ export function BuyLicensePage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [contacts, setContacts] = useState<{ telegram?: string; whatsapp?: string; instagram?: string }>({});
+  const [giftKey, setGiftKey] = useState<GiftKeyConfig | null>(null);
 
   useEffect(() => {
-    callPublicAdminApi<PricingConfig | null>("settings/get").then(p => {
-      if (p) setPricing(p);
-    }).catch(() => {});
-    callPublicAdminApi<{ telegram?: string; whatsapp?: string; instagram?: string }>("settings/get-contacts")
-      .then(setContacts).catch(() => {});
+    supabase.from("platform_settings").select("key,value").in("key", ["pricing", "contacts", "gift_key"])
+      .then(({ data }) => {
+        if (!data) return;
+        data.forEach(row => {
+          if (row.key === "pricing" && row.value) setPricing(row.value as PricingConfig);
+          if (row.key === "contacts" && row.value) setContacts(row.value as { telegram?: string; whatsapp?: string; instagram?: string });
+          if (row.key === "gift_key") {
+            const g = row.value as GiftKeyConfig;
+            if (g?.enabled && g.key) setGiftKey(g);
+          }
+        });
+      }).catch(() => {});
   }, []);
 
   const handleBuy = async () => {
@@ -67,9 +82,7 @@ export function BuyLicensePage() {
         }),
       });
       const data = await resp.json() as { checkout_url?: string; error?: string };
-      if (!resp.ok || !data.checkout_url) {
-        throw new Error(data.error || "فشل إنشاء الدفع");
-      }
+      if (!resp.ok || !data.checkout_url) throw new Error(data.error || "فشل إنشاء الدفع");
       window.location.href = data.checkout_url;
     } catch (e) {
       setError(e instanceof Error ? e.message : "حدث خطأ، حاول مجدداً");
@@ -78,19 +91,14 @@ export function BuyLicensePage() {
   };
 
   return (
-    <div style={{
-      minHeight: "100vh", background: "var(--bg-dark)",
-      padding: "40px 24px",
-    }}>
+    <div style={{ minHeight: "100vh", background: "var(--bg-dark)", padding: "40px 24px" }}>
       <div style={{ maxWidth: "860px", margin: "0 auto" }}>
         <div style={{ textAlign: "center", marginBottom: "40px" }}>
           <Link href="/">
             <div style={{ display: "inline-flex", alignItems: "center", gap: "8px", cursor: "pointer", marginBottom: "20px" }}>
               <div style={{
-                width: 40, height: 40,
-                background: "linear-gradient(135deg, #F0C060, #C9982A)",
-                borderRadius: "12px",
-                display: "flex", alignItems: "center", justifyContent: "center",
+                width: 40, height: 40, background: "linear-gradient(135deg, #F0C060, #C9982A)",
+                borderRadius: "12px", display: "flex", alignItems: "center", justifyContent: "center",
                 fontSize: "1.2rem", fontWeight: 900, color: "#0F0F14",
               }}>ن</div>
               <span style={{
@@ -110,48 +118,66 @@ export function BuyLicensePage() {
 
         <AnimatePresence>
           {status === "success" && (
-            <motion.div
-              initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}
-              style={{
-                padding: "20px 24px", borderRadius: "14px", marginBottom: "28px",
-                background: "rgba(74,222,128,0.08)", border: "1px solid rgba(74,222,128,0.3)",
-                textAlign: "center",
-              }}
-            >
+            <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}
+              style={{ padding: "20px 24px", borderRadius: "14px", marginBottom: "28px", background: "rgba(74,222,128,0.08)", border: "1px solid rgba(74,222,128,0.3)", textAlign: "center" }}>
               <div style={{ fontSize: "2.5rem", marginBottom: "8px" }}>🎉</div>
               <h3 style={{ color: "#4ade80", fontWeight: 800, margin: "0 0 6px" }}>تم الدفع بنجاح!</h3>
               <p style={{ color: "var(--text-secondary)", margin: "0 0 12px", fontSize: "0.9rem" }}>
                 تم إنشاء مفتاح الترخيص الخاص بك. ستصلك رسالة بالمفتاح أو تواصل مع الدعم.
               </p>
               <Link href="/login">
-                <button style={{
-                  padding: "10px 24px", borderRadius: "10px", border: "none", cursor: "pointer",
-                  background: "#4ade80", color: "#0F0F14", fontWeight: 700, fontFamily: "inherit",
-                }}>سجّل الآن بمفتاحك</button>
+                <button style={{ padding: "10px 24px", borderRadius: "10px", border: "none", cursor: "pointer", background: "#4ade80", color: "#0F0F14", fontWeight: 700, fontFamily: "inherit" }}>
+                  سجّل الآن بمفتاحك
+                </button>
               </Link>
             </motion.div>
           )}
           {status === "failed" && (
-            <motion.div
-              initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}
-              style={{
-                padding: "16px 20px", borderRadius: "12px", marginBottom: "24px",
-                background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.3)",
-                color: "#f87171", textAlign: "center",
-              }}
-            >
+            <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}
+              style={{ padding: "16px 20px", borderRadius: "12px", marginBottom: "24px", background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.3)", color: "#f87171", textAlign: "center" }}>
               ❌ فشل الدفع. حاول مجدداً أو تواصل معنا.
             </motion.div>
           )}
         </AnimatePresence>
+
+        {/* Gift key banner */}
+        {giftKey && (
+          <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}
+            style={{ marginBottom: "28px", padding: "16px 20px", borderRadius: "14px", background: "rgba(201,152,42,0.08)", border: "1px solid var(--border-gold)" }}>
+            <div style={{ display: "flex", alignItems: "flex-start", gap: "14px" }}>
+              <span style={{ fontSize: "2rem", flexShrink: 0 }}>🎁</span>
+              <div style={{ flex: 1 }}>
+                <div style={{ color: "var(--gold)", fontWeight: 800, fontSize: "1rem", marginBottom: "4px" }}>{giftKey.label}</div>
+                <p style={{ color: "var(--text-muted)", fontSize: "0.82rem", margin: "0 0 10px" }}>
+                  يمكنك استخدام هذا المفتاح مجاناً عند التسجيل — انسخه واحتفظ به
+                </p>
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <code style={{
+                    padding: "6px 12px", borderRadius: "8px", background: "rgba(255,255,255,0.06)",
+                    border: "1px solid var(--border-subtle)", color: "var(--text-primary)",
+                    fontFamily: "monospace", letterSpacing: "1px", fontSize: "0.9rem",
+                  }}>{giftKey.key}</code>
+                  <button
+                    onClick={() => navigator.clipboard.writeText(giftKey.key)}
+                    style={{ padding: "6px 12px", borderRadius: "8px", border: "1px solid var(--border-gold)", background: "transparent", cursor: "pointer", color: "var(--gold)", fontSize: "0.75rem", fontWeight: 600 }}
+                  >📋 نسخ</button>
+                  <Link href="/login">
+                    <button style={{ padding: "6px 12px", borderRadius: "8px", border: "none", background: "var(--gold)", cursor: "pointer", color: "#1A1A24", fontSize: "0.75rem", fontWeight: 700 }}>
+                      سجّل الآن ←
+                    </button>
+                  </Link>
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        )}
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: "16px", marginBottom: "32px" }}>
           {(["basic", "pro", "premium"] as Plan[]).map(plan => {
             const meta = PLAN_META[plan];
             const isSelected = selectedPlan === plan;
             return (
-              <motion.div
-                key={plan}
+              <motion.div key={plan}
                 initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}
                 onClick={() => setSelectedPlan(plan)}
                 style={{
@@ -169,9 +195,7 @@ export function BuyLicensePage() {
                   }}>الأكثر مبيعاً</div>
                 )}
                 <div style={{ fontSize: "2rem", marginBottom: "8px" }}>{meta.icon}</div>
-                <h3 style={{ color: meta.color, fontWeight: 800, fontSize: "1.1rem", margin: "0 0 4px" }}>
-                  خطة {meta.label}
-                </h3>
+                <h3 style={{ color: meta.color, fontWeight: 800, fontSize: "1.1rem", margin: "0 0 4px" }}>خطة {meta.label}</h3>
                 <div style={{ color: "var(--text-primary)", fontWeight: 800, fontSize: "1.5rem", marginBottom: "16px" }}>
                   {pricing[plan].monthly.toLocaleString("ar-DZ")}
                   <span style={{ color: "var(--text-muted)", fontSize: "0.85rem", fontWeight: 400 }}> د.ج/شهر</span>
@@ -184,11 +208,7 @@ export function BuyLicensePage() {
                   ))}
                 </ul>
                 {isSelected && (
-                  <div style={{
-                    marginTop: "14px", padding: "6px", borderRadius: "8px",
-                    border: `1px solid ${meta.color}`, color: meta.color,
-                    fontSize: "0.8rem", textAlign: "center", fontWeight: 700,
-                  }}>✓ محدد</div>
+                  <div style={{ marginTop: "14px", padding: "6px", borderRadius: "8px", border: `1px solid ${meta.color}`, color: meta.color, fontSize: "0.8rem", textAlign: "center", fontWeight: 700 }}>✓ محدد</div>
                 )}
               </motion.div>
             );
@@ -197,60 +217,35 @@ export function BuyLicensePage() {
 
         <div style={{ display: "flex", flexDirection: "column", gap: "12px", alignItems: "center" }}>
           {error && (
-            <div style={{
-              padding: "12px 20px", borderRadius: "10px", width: "100%", maxWidth: "420px",
-              background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.25)",
-              color: "#f87171", fontSize: "0.88rem", textAlign: "center",
-            }}>❌ {error}</div>
+            <div style={{ padding: "12px 20px", borderRadius: "10px", width: "100%", maxWidth: "420px", background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.25)", color: "#f87171", fontSize: "0.88rem", textAlign: "center" }}>
+              ❌ {error}
+            </div>
           )}
-          <button
-            onClick={handleBuy}
-            disabled={loading}
-            className="gold-btn"
-            style={{
-              padding: "16px 48px", fontSize: "1.05rem", borderRadius: "12px",
-              fontWeight: 700, opacity: loading ? 0.7 : 1, minWidth: "280px",
-            }}
-          >
+          <button onClick={handleBuy} disabled={loading} className="gold-btn"
+            style={{ padding: "16px 48px", fontSize: "1.05rem", borderRadius: "12px", fontWeight: 700, opacity: loading ? 0.7 : 1, minWidth: "280px" }}>
             {loading ? "جاري التحويل إلى بوابة الدفع..." : `💳 ادفع ${pricing[selectedPlan].monthly.toLocaleString("ar-DZ")} د.ج عبر Chargily`}
           </button>
 
-          {(contacts.telegram || contacts.whatsapp || contacts.instagram) && (
-            <div style={{
-              marginTop: "8px", padding: "16px 20px", borderRadius: "12px", width: "100%", maxWidth: "420px",
-              background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-subtle)", textAlign: "center",
-            }}>
-              <p style={{ color: "var(--text-muted)", fontSize: "0.82rem", margin: "0 0 10px" }}>
-                أو تواصل معنا مباشرة للحصول على مفتاح:
-              </p>
-              <div style={{ display: "flex", gap: "8px", justifyContent: "center", flexWrap: "wrap" }}>
-                {contacts.telegram && (
-                  <a href={contacts.telegram} target="_blank" rel="noreferrer" style={{
-                    display: "flex", alignItems: "center", gap: "5px",
-                    padding: "7px 14px", borderRadius: "8px", textDecoration: "none",
-                    background: "rgba(37,211,102,0.08)", border: "1px solid rgba(37,211,102,0.25)",
-                    color: "#25D366", fontSize: "0.82rem", fontWeight: 600,
-                  }}>✈️ تيليغرام</a>
-                )}
-                {contacts.whatsapp && (
-                  <a href={`https://wa.me/${contacts.whatsapp.replace(/\D/g, "")}`} target="_blank" rel="noreferrer" style={{
-                    display: "flex", alignItems: "center", gap: "5px",
-                    padding: "7px 14px", borderRadius: "8px", textDecoration: "none",
-                    background: "rgba(37,211,102,0.08)", border: "1px solid rgba(37,211,102,0.25)",
-                    color: "#25D366", fontSize: "0.82rem", fontWeight: 600,
-                  }}>📱 واتساب</a>
-                )}
-                {contacts.instagram && (
-                  <a href={contacts.instagram} target="_blank" rel="noreferrer" style={{
-                    display: "flex", alignItems: "center", gap: "5px",
-                    padding: "7px 14px", borderRadius: "8px", textDecoration: "none",
-                    background: "rgba(225,48,108,0.08)", border: "1px solid rgba(225,48,108,0.25)",
-                    color: "#E1306C", fontSize: "0.82rem", fontWeight: 600,
-                  }}>📸 إنستغرام</a>
-                )}
-              </div>
+          {/* Contact options — always shown */}
+          <div style={{ marginTop: "8px", padding: "16px 20px", borderRadius: "12px", width: "100%", maxWidth: "420px", background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-subtle)", textAlign: "center" }}>
+            <p style={{ color: "var(--text-muted)", fontSize: "0.82rem", margin: "0 0 10px" }}>
+              أو تواصل معنا مباشرة للحصول على مفتاح:
+            </p>
+            <div style={{ display: "flex", gap: "8px", justifyContent: "center", flexWrap: "wrap" }}>
+              {contacts.telegram ? (
+                <a href={contacts.telegram} target="_blank" rel="noreferrer" style={{ display: "flex", alignItems: "center", gap: "5px", padding: "7px 14px", borderRadius: "8px", textDecoration: "none", background: "rgba(37,211,102,0.08)", border: "1px solid rgba(37,211,102,0.25)", color: "#25D366", fontSize: "0.82rem", fontWeight: 600 }}>✈️ تيليغرام</a>
+              ) : null}
+              {contacts.whatsapp ? (
+                <a href={`https://wa.me/${contacts.whatsapp.replace(/\D/g, "")}`} target="_blank" rel="noreferrer" style={{ display: "flex", alignItems: "center", gap: "5px", padding: "7px 14px", borderRadius: "8px", textDecoration: "none", background: "rgba(37,211,102,0.08)", border: "1px solid rgba(37,211,102,0.25)", color: "#25D366", fontSize: "0.82rem", fontWeight: 600 }}>📱 واتساب</a>
+              ) : null}
+              {contacts.instagram ? (
+                <a href={contacts.instagram} target="_blank" rel="noreferrer" style={{ display: "flex", alignItems: "center", gap: "5px", padding: "7px 14px", borderRadius: "8px", textDecoration: "none", background: "rgba(225,48,108,0.08)", border: "1px solid rgba(225,48,108,0.25)", color: "#E1306C", fontSize: "0.82rem", fontWeight: 600 }}>📸 إنستغرام</a>
+              ) : null}
+              {!contacts.telegram && !contacts.whatsapp && !contacts.instagram && (
+                <span style={{ color: "var(--text-muted)", fontSize: "0.8rem" }}>سيتم إضافة وسائل التواصل قريباً</span>
+              )}
             </div>
-          )}
+          </div>
 
           <Link href="/login">
             <span style={{ color: "var(--text-muted)", fontSize: "0.82rem", cursor: "pointer", textDecoration: "underline" }}>
