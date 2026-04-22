@@ -1,6 +1,6 @@
-import React, { useState, useRef } from "react";
+import React, { useState } from "react";
 import {
-  View, Text, TextInput, TouchableOpacity, StyleSheet, Animated,
+  View, Text, TextInput, TouchableOpacity, StyleSheet,
   KeyboardAvoidingView, Platform, ScrollView, ActivityIndicator,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -11,78 +11,67 @@ import { COLORS } from "@/constants/colors";
 import { useLang } from "@/context/LanguageContext";
 import { Ionicons } from "@expo/vector-icons";
 
-const DIGITS = 6;
+type Mode = "signin" | "signup";
 
 export default function AuthScreen() {
   const insets = useSafeAreaInsets();
   const { t } = useLang();
-  const [phone, setPhone] = useState("");
-  const [code, setCode] = useState("");
-  const [step, setStep] = useState<"phone" | "otp">("phone");
+  const [mode, setMode] = useState<Mode>("signin");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [name, setName] = useState("");
+  const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const slideAnim = useRef(new Animated.Value(0)).current;
 
-  const goToOtp = () => {
-    Animated.timing(slideAnim, {
-      toValue: 1,
-      duration: 350,
-      useNativeDriver: true,
-    }).start();
-    setStep("otp");
-  };
-
-  const handleSendCode = async () => {
-    if (phone.length < 8) {
-      setError("الرجاء إدخال رقم هاتف صحيح");
+  const handleSubmit = async () => {
+    setError(null);
+    if (!email.trim() || !password.trim()) {
+      setError(t("authFillAll"));
+      return;
+    }
+    if (password.length < 6) {
+      setError(t("authPassShort"));
       return;
     }
     setLoading(true);
-    setError(null);
-    const fullPhone = phone.startsWith("+") ? phone : `+213${phone.replace(/^0/, "")}`;
-    const { error: err } = await supabase.auth.signInWithOtp({ phone: fullPhone });
-    setLoading(false);
-    if (err) {
-      setError(err.message);
-    } else {
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      goToOtp();
-    }
-  };
 
-  const handleVerify = async () => {
-    if (code.length !== DIGITS) return;
-    setLoading(true);
-    setError(null);
-    const fullPhone = phone.startsWith("+") ? phone : `+213${phone.replace(/^0/, "")}`;
-    const { data, error: err } = await supabase.auth.verifyOtp({
-      phone: fullPhone,
-      token: code,
-      type: "sms",
-    });
-    if (err) {
+    if (mode === "signin") {
+      const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       setLoading(false);
-      setError(err.message);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      return;
+      if (err) {
+        setError(t("authInvalidCreds"));
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+      } else {
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        router.replace("/(tabs)");
+      }
+    } else {
+      if (!name.trim()) {
+        setLoading(false);
+        setError(t("authFillAll"));
+        return;
+      }
+      const { data, error: err } = await supabase.auth.signUp({ email: email.trim(), password });
+      if (err) {
+        setLoading(false);
+        setError(err.message);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        return;
+      }
+      if (data.user) {
+        await supabase.from("profiles").upsert({
+          id: data.user.id,
+          full_name: name.trim(),
+          role: "customer" as const,
+          language: "ar" as const,
+        }, { onConflict: "id" });
+      }
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setLoading(false);
+      router.replace("/(tabs)");
     }
-    if (data.user) {
-      await supabase.from("profiles").upsert({
-        id: data.user.id,
-        phone: fullPhone,
-        role: "customer" as const,
-        language: "ar" as const,
-      }, { onConflict: "id" });
-    }
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setLoading(false);
-    router.replace("/(tabs)");
   };
-
-  const translateX = slideAnim.interpolate({
-    inputRange: [0, 1],
-    outputRange: [0, -400],
-  });
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
@@ -99,72 +88,93 @@ export default function AuthScreen() {
         </View>
 
         <View style={styles.card}>
-          <View style={{ overflow: "hidden" }}>
-            <Animated.View style={{ transform: [{ translateX }] }}>
-              {step === "phone" ? (
-                <View style={styles.formSection}>
-                  <Text style={styles.label}>{t("enterPhone")}</Text>
-                  <View style={styles.phoneRow}>
-                    <View style={styles.countryCode}>
-                      <Text style={styles.countryText}>🇩🇿 +213</Text>
-                    </View>
-                    <TextInput
-                      style={styles.phoneInput}
-                      value={phone}
-                      onChangeText={setPhone}
-                      keyboardType="phone-pad"
-                      placeholder="0555 123 456"
-                      placeholderTextColor={COLORS.textMuted}
-                      autoFocus
-                    />
-                  </View>
-                  {error && <Text style={styles.error}>{error}</Text>}
-                  <TouchableOpacity
-                    style={[styles.btn, loading && styles.btnDisabled]}
-                    onPress={handleSendCode}
-                    disabled={loading}
-                    activeOpacity={0.8}
-                  >
-                    {loading
-                      ? <ActivityIndicator color="#1A1A24" />
-                      : <Text style={styles.btnText}>{t("sendCode")}</Text>}
-                  </TouchableOpacity>
-                </View>
-              ) : (
-                <View style={styles.formSection}>
-                  <Text style={styles.label}>{t("enterCode")}</Text>
-                  <Text style={styles.codeSub}>
-                    {t("codeSentTo")} {phone.startsWith("+") ? phone : `+213${phone.replace(/^0/, "")}`}
-                  </Text>
-                  <TextInput
-                    style={styles.codeInput}
-                    value={code}
-                    onChangeText={setCode}
-                    keyboardType="number-pad"
-                    maxLength={DIGITS}
-                    placeholder="------"
-                    placeholderTextColor={COLORS.textMuted}
-                    autoFocus
-                    textAlign="center"
-                  />
-                  {error && <Text style={styles.error}>{error}</Text>}
-                  <TouchableOpacity
-                    style={[styles.btn, (loading || code.length < DIGITS) && styles.btnDisabled]}
-                    onPress={handleVerify}
-                    disabled={loading || code.length < DIGITS}
-                    activeOpacity={0.8}
-                  >
-                    {loading
-                      ? <ActivityIndicator color="#1A1A24" />
-                      : <Text style={styles.btnText}>{t("verify")}</Text>}
-                  </TouchableOpacity>
-                  <TouchableOpacity onPress={() => { setStep("phone"); setCode(""); setError(null); }} style={styles.back}>
-                    <Ionicons name="arrow-back" size={16} color={COLORS.textMuted} />
-                    <Text style={styles.backText}>{t("back")}</Text>
-                  </TouchableOpacity>
-                </View>
-              )}
-            </Animated.View>
+          <View style={styles.modeToggle}>
+            <TouchableOpacity
+              style={[styles.modeBtn, mode === "signin" && styles.modeBtnActive]}
+              onPress={() => { setMode("signin"); setError(null); }}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.modeBtnText, mode === "signin" && styles.modeBtnTextActive]}>
+                {t("authSignIn")}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.modeBtn, mode === "signup" && styles.modeBtnActive]}
+              onPress={() => { setMode("signup"); setError(null); }}
+              activeOpacity={0.8}
+            >
+              <Text style={[styles.modeBtnText, mode === "signup" && styles.modeBtnTextActive]}>
+                {t("authSignUp")}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.form}>
+            {mode === "signup" && (
+              <View style={styles.inputWrap}>
+                <Text style={styles.inputLabel}>{t("name")}</Text>
+                <TextInput
+                  style={styles.input}
+                  value={name}
+                  onChangeText={setName}
+                  placeholder={t("authNamePlaceholder")}
+                  placeholderTextColor={COLORS.textMuted}
+                  autoCapitalize="words"
+                  textAlign="right"
+                />
+              </View>
+            )}
+
+            <View style={styles.inputWrap}>
+              <Text style={styles.inputLabel}>{t("authEmail")}</Text>
+              <TextInput
+                style={styles.input}
+                value={email}
+                onChangeText={setEmail}
+                placeholder="example@email.com"
+                placeholderTextColor={COLORS.textMuted}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                textAlign="left"
+              />
+            </View>
+
+            <View style={styles.inputWrap}>
+              <Text style={styles.inputLabel}>{t("authPassword")}</Text>
+              <View style={styles.passRow}>
+                <TextInput
+                  style={[styles.input, { flex: 1, borderTopRightRadius: 0, borderBottomRightRadius: 0, borderRightWidth: 0 }]}
+                  value={password}
+                  onChangeText={setPassword}
+                  placeholder="••••••••"
+                  placeholderTextColor={COLORS.textMuted}
+                  secureTextEntry={!showPass}
+                  autoCapitalize="none"
+                  textAlign="left"
+                />
+                <TouchableOpacity
+                  style={styles.eyeBtn}
+                  onPress={() => setShowPass(!showPass)}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name={showPass ? "eye-off-outline" : "eye-outline"} size={20} color={COLORS.textMuted} />
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {error && <Text style={styles.error}>{error}</Text>}
+
+            <TouchableOpacity
+              style={[styles.btn, loading && styles.btnDisabled]}
+              onPress={handleSubmit}
+              disabled={loading}
+              activeOpacity={0.85}
+            >
+              {loading
+                ? <ActivityIndicator color="#1A1A24" />
+                : <Text style={styles.btnText}>{mode === "signin" ? t("authSignIn") : t("authCreateAccount")}</Text>}
+            </TouchableOpacity>
           </View>
         </View>
       </ScrollView>
@@ -181,7 +191,7 @@ const styles = StyleSheet.create({
   },
   logo: {
     alignItems: "center",
-    marginBottom: 48,
+    marginBottom: 40,
   },
   logoIcon: {
     width: 80,
@@ -213,64 +223,67 @@ const styles = StyleSheet.create({
     padding: 24,
     borderWidth: 1,
     borderColor: COLORS.border,
+    gap: 20,
   },
-  formSection: {
-    gap: 16,
-  },
-  label: {
-    fontFamily: "Tajawal_700Bold",
-    fontSize: 18,
-    color: COLORS.textPrimary,
-    textAlign: "right",
-  },
-  codeSub: {
-    fontFamily: "Tajawal_400Regular",
-    fontSize: 13,
-    color: COLORS.textMuted,
-    textAlign: "right",
-  },
-  phoneRow: {
+  modeToggle: {
     flexDirection: "row",
-    gap: 8,
+    backgroundColor: COLORS.surface2,
+    borderRadius: 14,
+    padding: 4,
+    gap: 4,
+  },
+  modeBtn: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 11,
     alignItems: "center",
   },
-  countryCode: {
-    backgroundColor: COLORS.surface2,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    paddingHorizontal: 12,
-    paddingVertical: 14,
+  modeBtnActive: {
+    backgroundColor: COLORS.gold,
   },
-  countryText: {
+  modeBtnText: {
+    fontFamily: "Tajawal_500Medium",
     fontSize: 14,
-    color: COLORS.textSecondary,
-    fontFamily: "Inter_500Medium",
+    color: COLORS.textMuted,
   },
-  phoneInput: {
-    flex: 1,
+  modeBtnTextActive: {
+    color: "#1A1A24",
+    fontFamily: "Tajawal_700Bold",
+  },
+  form: {
+    gap: 14,
+  },
+  inputWrap: {
+    gap: 6,
+  },
+  inputLabel: {
+    fontFamily: "Tajawal_500Medium",
+    fontSize: 13,
+    color: COLORS.textSecondary,
+    textAlign: "right",
+  },
+  input: {
     backgroundColor: COLORS.surface2,
     borderRadius: 12,
     borderWidth: 1,
     borderColor: COLORS.border,
     paddingHorizontal: 16,
     paddingVertical: 14,
-    fontSize: 16,
+    fontSize: 15,
     color: COLORS.textPrimary,
-    fontFamily: "Inter_500Medium",
-    textAlign: "left",
+    fontFamily: "Inter_400Regular",
   },
-  codeInput: {
+  passRow: {
+    flexDirection: "row",
+  },
+  eyeBtn: {
     backgroundColor: COLORS.surface2,
-    borderRadius: 12,
     borderWidth: 1,
-    borderColor: COLORS.borderGold,
-    paddingHorizontal: 16,
-    paddingVertical: 18,
-    fontSize: 28,
-    color: COLORS.gold,
-    fontFamily: "Inter_700Bold",
-    letterSpacing: 12,
+    borderColor: COLORS.border,
+    borderTopRightRadius: 12,
+    borderBottomRightRadius: 12,
+    paddingHorizontal: 14,
+    justifyContent: "center",
   },
   btn: {
     backgroundColor: COLORS.gold,
@@ -292,17 +305,5 @@ const styles = StyleSheet.create({
     fontFamily: "Tajawal_400Regular",
     fontSize: 13,
     textAlign: "right",
-  },
-  back: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 6,
-    paddingVertical: 8,
-  },
-  backText: {
-    color: COLORS.textMuted,
-    fontFamily: "Tajawal_400Regular",
-    fontSize: 14,
   },
 });
