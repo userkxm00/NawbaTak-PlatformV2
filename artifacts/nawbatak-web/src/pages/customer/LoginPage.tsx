@@ -22,6 +22,21 @@ interface ContactInfo {
   instagram?: string;
 }
 
+async function redirectByRole(userId: string, navigate: (to: string) => void, returnTo?: string | null) {
+  if (returnTo) { navigate(returnTo); return; }
+  const { data: profile } = await supabase.from("profiles").select("role").eq("id", userId).single();
+  const role = profile?.role ?? "customer";
+  if (role === "admin") {
+    navigate("/admin");
+  } else if (role === "barber") {
+    const { data: barberRec } = await supabase.from("barbers").select("id").eq("profile_id", userId).single();
+    const { data: ownedSalon } = await supabase.from("salons").select("id").eq("owner_id", userId).single();
+    navigate(!barberRec && !ownedSalon ? "/dashboard/onboarding" : "/dashboard/home");
+  } else {
+    navigate("/app");
+  }
+}
+
 export function CustomerLoginPage() {
   const { t } = useTranslation();
   const [, navigate] = useLocation();
@@ -30,6 +45,15 @@ export function CustomerLoginPage() {
 
   const [mode, setMode] = useState<Mode>("signin");
   const [role, setRole] = useState<Role>("customer");
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      if (data.session?.user) {
+        redirectByRole(data.session.user.id, navigate, returnTo);
+      }
+    });
+  }, []);
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
@@ -46,20 +70,7 @@ export function CustomerLoginPage() {
     callPublicAdminApi<ContactInfo>("settings/get-contacts").then(setContacts).catch(() => {});
   }, []);
 
-  const handleAfterLogin = async (userId: string) => {
-    if (returnTo) { navigate(returnTo); return; }
-    const { data: profile } = await supabase.from("profiles").select("role").eq("id", userId).single();
-    const r = profile?.role ?? "customer";
-    if (r === "admin") {
-      navigate("/admin");
-    } else if (r === "barber") {
-      const { data: barberRec } = await supabase.from("barbers").select("id").eq("profile_id", userId).single();
-      const { data: ownedSalon } = await supabase.from("salons").select("id").eq("owner_id", userId).single();
-      navigate(!barberRec && !ownedSalon ? "/dashboard/onboarding" : "/dashboard/home");
-    } else {
-      navigate("/app");
-    }
-  };
+  const handleAfterLogin = (userId: string) => redirectByRole(userId, navigate, returnTo);
 
   const validateKey = async (key: string) => {
     if (key.length < 16) { setKeyStatus("idle"); setKeyInfo(null); return; }

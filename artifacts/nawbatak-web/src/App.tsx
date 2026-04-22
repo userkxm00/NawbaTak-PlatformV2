@@ -129,9 +129,31 @@ function AdminRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function useRoleRedirect() {
+  const { user, loading } = useAuth();
+  const [, navigate] = useLocation();
+
+  const goToMyPage = async () => {
+    if (!user) { navigate("/login"); return; }
+    const { supabase } = await import("./lib/supabase");
+    const { data } = await supabase.from("profiles").select("role").eq("id", user.id).single();
+    const role = data?.role ?? "customer";
+    if (role === "admin") navigate("/admin");
+    else if (role === "barber") {
+      const { data: barberRec } = await supabase.from("barbers").select("id").eq("profile_id", user.id).single();
+      const { data: ownedSalon } = await supabase.from("salons").select("id").eq("owner_id", user.id).single();
+      navigate(!barberRec && !ownedSalon ? "/dashboard/onboarding" : "/dashboard/home");
+    } else {
+      navigate("/app");
+    }
+  };
+
+  return { user, loading, goToMyPage };
+}
+
 function LandingPage() {
   const { i18n } = useTranslation();
-  const { user } = useAuth();
+  const { user, loading, goToMyPage } = useRoleRedirect();
   const [, navigate] = useLocation();
   const isMobile = useIsMobile();
 
@@ -148,22 +170,23 @@ function LandingPage() {
   }, [i18n.language]);
 
   const goToLogin = () => navigate("/login");
+  const loginOrDashboard = user && !loading ? goToMyPage : goToLogin;
   const goToBarberOnboarding = () => user ? navigate("/dashboard/onboarding") : navigate("/login?returnTo=/dashboard/onboarding");
 
   return (
     <>
-      <Navbar onLoginClick={user ? () => navigate("/app") : goToLogin} />
+      <Navbar onLoginClick={loginOrDashboard} />
       <main>
-        <Hero onLoginClick={user ? () => navigate("/app") : goToLogin} onBarberClick={goToBarberOnboarding} />
+        <Hero onLoginClick={loginOrDashboard} onBarberClick={goToBarberOnboarding} />
         <HowItWorks />
         <Features />
         <Stats />
-        <Pricing onLoginClick={user ? () => navigate("/app") : goToLogin} />
+        <Pricing onLoginClick={loginOrDashboard} />
         <Testimonials />
         <CTA />
       </main>
       <Footer />
-      {isMobile && <BottomNav onLoginClick={user ? () => navigate("/app") : goToLogin} />}
+      {isMobile && <BottomNav onLoginClick={loginOrDashboard} />}
       {isMobile && <MobileLangSwitcher />}
     </>
   );
