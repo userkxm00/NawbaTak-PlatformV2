@@ -12,3 +12,12 @@ export async function callAdminApi<T>(action: string, payload?: unknown): Promis
   if (data?.error) throw new Error(data.error);
   return data.data as T;
 }
+
+export async function callPublicAdminApi<T>(action: string, payload?: unknown): Promise<T> {
+  const { data, error } = await supabase.functions.invoke("admin-api", {
+    body: { action, payload },
+  });
+  if (error) throw new Error(error.message);
+  if (data?.error) throw new Error(data.error);
+  return data.data as T;
+}

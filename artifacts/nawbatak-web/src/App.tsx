@@ -39,6 +39,8 @@ import { AdminUsersPage } from "./pages/admin/AdminUsersPage";
 import { AdminSubscriptionsPage } from "./pages/admin/AdminSubscriptionsPage";
 import { AdminNotificationsPage } from "./pages/admin/AdminNotificationsPage";
 import { AdminSettingsPage } from "./pages/admin/AdminSettingsPage";
+import { AdminLicenseKeysPage } from "./pages/admin/AdminLicenseKeysPage";
+import { BuyLicensePage } from "./pages/customer/BuyLicensePage";
 
 function useIsMobile() {
   const [mobile, setMobile] = useState(window.innerWidth < 768);
@@ -287,6 +289,11 @@ function AnimatedRoutes() {
             <AdminRoute><AdminNotificationsPage /></AdminRoute>
           </PageTransition>
         </Route>
+        <Route path="/admin/license-keys">
+          <PageTransition>
+            <AdminRoute><AdminLicenseKeysPage /></AdminRoute>
+          </PageTransition>
+        </Route>
         <Route path="/admin/settings">
           <PageTransition>
             <AdminRoute><AdminSettingsPage /></AdminRoute>
@@ -294,6 +301,9 @@ function AnimatedRoutes() {
         </Route>
         <Route path="/admin">
           <Redirect to="/admin/overview" />
+        </Route>
+        <Route path="/buy-license">
+          <PageTransition><BuyLicensePage /></PageTransition>
         </Route>
         <Route>
           <Redirect to="/" />

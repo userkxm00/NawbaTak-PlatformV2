@@ -6,6 +6,12 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 
+function generateLicenseKey(): string {
+  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+  const seg = () => Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+  return `NWT-${seg()}-${seg()}-${seg()}`;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
@@ -15,6 +21,64 @@ Deno.serve(async (req: Request) => {
     auth: { autoRefreshToken: false, persistSession: false },
   });
 
+  // Public routes (no admin auth required)
+  const body = await req.json();
+  const { action, payload } = body;
+
+  if (action === "license-keys/validate") {
+    const { key } = payload as { key: string };
+    const { data, error } = await adminClient
+      .from("license_keys")
+      .select("id, plan, duration_days, is_lifetime, max_uses, used_count, is_active")
+      .eq("key", key)
+      .single();
+    if (error || !data) {
+      return new Response(JSON.stringify({ data: { valid: false, reason: "invalid_key" } }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (!data.is_active) {
+      return new Response(JSON.stringify({ data: { valid: false, reason: "revoked" } }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (data.used_count >= data.max_uses) {
+      return new Response(JSON.stringify({ data: { valid: false, reason: "max_uses_reached" } }), {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    return new Response(JSON.stringify({ data: { valid: true, plan: data.plan, is_lifetime: data.is_lifetime, duration_days: data.duration_days } }), {
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
+  if (action === "license-keys/activate") {
+    const { key, profile_id } = payload as { key: string; profile_id: string };
+    const { data: keyData, error: keyErr } = await adminClient
+      .from("license_keys")
+      .select("id, plan, duration_days, is_lifetime, max_uses, used_count, is_active")
+      .eq("key", key)
+      .single();
+    if (keyErr || !keyData || !keyData.is_active || keyData.used_count >= keyData.max_uses) {
+      return new Response(JSON.stringify({ error: "Invalid or exhausted license key" }), {
+        status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    await adminClient.from("license_keys").update({ used_count: keyData.used_count + 1 }).eq("id", keyData.id);
+    await adminClient.from("profiles").update({ role: "barber" }).eq("id", profile_id);
+    return new Response(JSON.stringify({ data: { ok: true, plan: keyData.plan } }), {
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
+  if (action === "settings/get-contacts") {
+    const { data } = await adminClient.from("platform_settings").select("value").eq("key", "contacts").single();
+    return new Response(JSON.stringify({ data: data?.value ?? { telegram: "", whatsapp: "", instagram: "" } }), {
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
+  // Admin-only routes below
   const authHeader = req.headers.get("Authorization");
   if (!authHeader) {
     return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401, headers: corsHeaders });
@@ -29,8 +93,6 @@ Deno.serve(async (req: Request) => {
   if (profile?.role !== "admin") {
     return new Response(JSON.stringify({ error: "Forbidden" }), { status: 403, headers: corsHeaders });
   }
-
-  const { action, payload } = await req.json();
 
   try {
     let result: unknown;
@@ -110,7 +172,6 @@ Deno.serve(async (req: Request) => {
 
     else if (action === "notifications/get-users") {
       const { audience, wilaya } = payload as { audience: string; wilaya?: string };
-
       if (audience === "wilaya" && wilaya) {
         const { data: salonData } = await adminClient.from("salons").select("owner_id, barbers(profile_id)").eq("wilaya", wilaya);
         const userIdSet = new Set<string>();
@@ -142,6 +203,73 @@ Deno.serve(async (req: Request) => {
         value: value as Parameters<typeof adminClient.from>[0],
         updated_at: new Date().toISOString(),
       }, { onConflict: "key" });
+      if (error) throw error;
+      result = { ok: true };
+    }
+
+    else if (action === "settings/update-contacts") {
+      const { value } = payload as { value: unknown };
+      const { error } = await adminClient.from("platform_settings").upsert({
+        key: "contacts",
+        value: value as Parameters<typeof adminClient.from>[0],
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "key" });
+      if (error) throw error;
+      result = { ok: true };
+    }
+
+    else if (action === "license-keys/list") {
+      const { data } = await adminClient
+        .from("license_keys")
+        .select("*, profiles!created_by(full_name)")
+        .order("created_at", { ascending: false });
+      result = data ?? [];
+    }
+
+    else if (action === "license-keys/create") {
+      const { plan, duration_days, is_lifetime, max_uses, notes } = payload as {
+        plan: string; duration_days?: number; is_lifetime: boolean; max_uses: number; notes?: string;
+      };
+      let key = generateLicenseKey();
+      let attempts = 0;
+      while (attempts < 5) {
+        const { data: existing } = await adminClient.from("license_keys").select("id").eq("key", key).single();
+        if (!existing) break;
+        key = generateLicenseKey();
+        attempts++;
+      }
+      const { data, error } = await adminClient.from("license_keys").insert({
+        key,
+        plan,
+        duration_days: is_lifetime ? null : duration_days,
+        is_lifetime,
+        max_uses,
+        notes: notes || null,
+        created_by: user.id,
+        is_active: true,
+        used_count: 0,
+      }).select().single();
+      if (error) throw error;
+      result = data;
+    }
+
+    else if (action === "license-keys/revoke") {
+      const { id } = payload as { id: string };
+      const { error } = await adminClient.from("license_keys").update({ is_active: false }).eq("id", id);
+      if (error) throw error;
+      result = { ok: true };
+    }
+
+    else if (action === "license-keys/restore") {
+      const { id } = payload as { id: string };
+      const { error } = await adminClient.from("license_keys").update({ is_active: true }).eq("id", id);
+      if (error) throw error;
+      result = { ok: true };
+    }
+
+    else if (action === "license-keys/delete") {
+      const { id } = payload as { id: string };
+      const { error } = await adminClient.from("license_keys").delete().eq("id", id);
       if (error) throw error;
       result = { ok: true };
     }

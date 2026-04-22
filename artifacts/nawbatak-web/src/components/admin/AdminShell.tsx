@@ -8,6 +8,7 @@ const NAV_ITEMS: NavItem[] = [
   { path: "/admin/overview", icon: "📊", label: "نظرة عامة" },
   { path: "/admin/salons", icon: "✂️", label: "الصالونات" },
   { path: "/admin/users", icon: "👥", label: "المستخدمون" },
+  { path: "/admin/license-keys", icon: "🔑", label: "مفاتيح الترخيص" },
   { path: "/admin/subscriptions", icon: "💎", label: "الاشتراكات" },
   { path: "/admin/notifications", icon: "📢", label: "الإشعارات" },
   { path: "/admin/settings", icon: "⚙️", label: "الإعدادات" },
