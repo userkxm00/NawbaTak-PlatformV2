@@ -8,6 +8,15 @@ import type { Database } from "@workspace/types";
 type Subscription = Database["public"]["Tables"]["subscriptions"]["Row"];
 type Plan = Database["public"]["Enums"]["subscription_plan"];
 
+interface LicenseKey {
+  id: string;
+  key: string;
+  plan: string;
+  duration_days: number | null;
+  is_lifetime: boolean;
+  created_at: string;
+}
+
 const PLANS: { id: Plan; name: string; priceMonthly: number; priceYearly: number; features: string[]; recommended?: boolean }[] = [
   {
     id: "basic",
@@ -33,33 +42,57 @@ const PLANS: { id: Plan; name: string; priceMonthly: number; priceYearly: number
   },
 ];
 
-const PLAN_LABEL: Record<Plan, string> = {
+const PLAN_LABEL: Record<string, string> = {
   trial: "تجريبي",
   basic: "أساسي",
   pro: "احترافي",
   premium: "مميز",
 };
 
+function daysRemaining(date: Date): number {
+  return Math.ceil((date.getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+}
+
 export function SubscriptionPage() {
   const { salon, salonId } = useDashboard();
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
+  const [licenseKey, setLicenseKey] = useState<LicenseKey | null>(null);
   const [billing, setBilling] = useState<"monthly" | "yearly">("monthly");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!salonId) { setLoading(false); return; }
-    supabase
-      .from("subscriptions")
-      .select("*")
-      .eq("salon_id", salonId)
-      .order("started_at", { ascending: false })
-      .then(({ data }) => { setSubscriptions(data ?? []); setLoading(false); });
-  }, [salonId]);
+
+    Promise.all([
+      supabase
+        .from("subscriptions")
+        .select("*")
+        .eq("salon_id", salonId)
+        .order("started_at", { ascending: false }),
+      salon?.license_key_id
+        ? supabase
+            .from("license_keys")
+            .select("id, key, plan, duration_days, is_lifetime, created_at")
+            .eq("id", salon.license_key_id)
+            .single()
+        : Promise.resolve({ data: null }),
+    ]).then(([subRes, keyRes]) => {
+      setSubscriptions(subRes.data ?? []);
+      setLicenseKey((keyRes.data as LicenseKey | null) ?? null);
+      setLoading(false);
+    });
+  }, [salonId, salon?.license_key_id]);
 
   const currentPlan = salon?.subscription_plan ?? "trial";
   const trialEnds = salon?.trial_ends_at ? new Date(salon.trial_ends_at) : null;
   const subEnds = salon?.subscription_ends_at ? new Date(salon.subscription_ends_at) : null;
-  const isActive = subEnds ? subEnds > new Date() : trialEnds ? trialEnds > new Date() : false;
+  const isLifetime = licenseKey?.is_lifetime ?? false;
+  const isActive = isLifetime || (subEnds ? subEnds > new Date() : trialEnds ? trialEnds > new Date() : false);
+
+  const expiryDate = currentPlan !== "trial" ? subEnds : trialEnds;
+  const daysLeft = expiryDate && !isLifetime ? daysRemaining(expiryDate) : null;
+  const nearExpiry = daysLeft !== null && daysLeft > 0 && daysLeft <= 30;
+  const expired = daysLeft !== null && daysLeft <= 0;
 
   return (
     <DashboardShell>
@@ -67,30 +100,96 @@ export function SubscriptionPage() {
         <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }} style={{ marginBottom: "24px" }}>
           <h1 style={{ fontSize: "1.4rem", fontWeight: 800, color: "var(--text-primary)", marginBottom: "4px" }}>💎 الاشتراك</h1>
 
-          <div className="glass-card" style={{ padding: "18px 22px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: "12px", marginTop: "16px" }}>
-            <div>
-              <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginBottom: "4px" }}>خطتك الحالية</div>
-              <div style={{ fontWeight: 800, fontSize: "1.2rem", color: "var(--gold)" }}>
-                {PLAN_LABEL[currentPlan]}
-                <span style={{
-                  marginInlineStart: "10px", fontSize: "0.7rem", padding: "2px 8px", borderRadius: "20px",
-                  background: isActive ? "rgba(29,158,117,0.15)" : "rgba(248,113,113,0.15)",
-                  color: isActive ? "#4ade80" : "#f87171",
-                }}>
-                  {isActive ? "نشط" : "منتهي"}
-                </span>
+          {/* Expiry warning banner */}
+          {nearExpiry && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              style={{
+                marginBottom: "14px", padding: "12px 18px", borderRadius: "12px",
+                background: "rgba(251,191,36,0.12)", border: "1px solid rgba(251,191,36,0.35)",
+                display: "flex", alignItems: "center", gap: "10px",
+              }}
+            >
+              <span style={{ fontSize: "1.3rem" }}>⚠️</span>
+              <div>
+                <div style={{ fontWeight: 700, color: "#fbbf24", fontSize: "0.9rem" }}>اشتراكك يقترب من الانتهاء</div>
+                <div style={{ color: "var(--text-muted)", fontSize: "0.8rem", marginTop: "2px" }}>
+                  متبقٍ <strong style={{ color: "#fbbf24" }}>{daysLeft} يوم</strong> — جدّد اشتراكك لتجنب انقطاع الخدمة
+                </div>
               </div>
-              {trialEnds && currentPlan === "trial" && (
-                <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: "4px" }}>
-                  ينتهي التجريب: {trialEnds.toLocaleDateString("ar-DZ")}
+            </motion.div>
+          )}
+
+          {expired && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              style={{
+                marginBottom: "14px", padding: "12px 18px", borderRadius: "12px",
+                background: "rgba(248,113,113,0.1)", border: "1px solid rgba(248,113,113,0.3)",
+                display: "flex", alignItems: "center", gap: "10px",
+              }}
+            >
+              <span style={{ fontSize: "1.3rem" }}>🔴</span>
+              <div>
+                <div style={{ fontWeight: 700, color: "#f87171", fontSize: "0.9rem" }}>انتهى اشتراكك</div>
+                <div style={{ color: "var(--text-muted)", fontSize: "0.8rem", marginTop: "2px" }}>
+                  يرجى تجديد الاشتراك لاستعادة الوصول الكامل لمزايا الصالون
+                </div>
+              </div>
+            </motion.div>
+          )}
+
+          {/* Current plan card */}
+          <div className="glass-card" style={{ padding: "18px 22px", display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: "12px", marginTop: "16px" }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+              <div>
+                <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginBottom: "4px" }}>خطتك الحالية</div>
+                <div style={{ fontWeight: 800, fontSize: "1.2rem", color: "var(--gold)" }}>
+                  {PLAN_LABEL[currentPlan] ?? currentPlan}
+                  <span style={{
+                    marginInlineStart: "10px", fontSize: "0.7rem", padding: "2px 8px", borderRadius: "20px",
+                    background: isActive ? "rgba(29,158,117,0.15)" : "rgba(248,113,113,0.15)",
+                    color: isActive ? "#4ade80" : "#f87171",
+                  }}>
+                    {isLifetime ? "مدى الحياة" : isActive ? "نشط" : "منتهي"}
+                  </span>
+                </div>
+              </div>
+
+              {/* License key badge */}
+              {licenseKey && (
+                <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                  <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>مفتاح الترخيص:</span>
+                  <code style={{
+                    fontSize: "0.78rem", letterSpacing: "1px", padding: "2px 8px", borderRadius: "6px",
+                    background: "rgba(201,152,42,0.1)", border: "1px solid rgba(201,152,42,0.2)",
+                    color: "var(--gold)",
+                  }}>
+                    {licenseKey.key.slice(0, -4).replace(/[A-Z0-9]/g, "•") + licenseKey.key.slice(-4)}
+                  </code>
                 </div>
               )}
-              {subEnds && currentPlan !== "trial" && (
-                <div style={{ fontSize: "0.78rem", color: "var(--text-muted)", marginTop: "4px" }}>
-                  تجديد في: {subEnds.toLocaleDateString("ar-DZ")}
+
+              {/* Expiry info */}
+              {isLifetime ? (
+                <div style={{ fontSize: "0.8rem", color: "#4ade80", display: "flex", alignItems: "center", gap: "6px" }}>
+                  <span>♾️</span> اشتراك مدى الحياة — لا ينتهي أبداً
+                </div>
+              ) : expiryDate && (
+                <div style={{ fontSize: "0.8rem", color: nearExpiry || expired ? (expired ? "#f87171" : "#fbbf24") : "var(--text-muted)" }}>
+                  {currentPlan === "trial" ? "ينتهي التجريب:" : "ينتهي الاشتراك:"}
+                  {" "}<strong>{expiryDate.toLocaleDateString("ar-DZ")}</strong>
+                  {daysLeft !== null && daysLeft > 0 && (
+                    <span style={{ marginInlineStart: "8px", fontSize: "0.75rem", opacity: 0.85 }}>
+                      ({daysLeft} يوم متبقٍ)
+                    </span>
+                  )}
                 </div>
               )}
             </div>
+
             <div style={{
               padding: "8px 16px", borderRadius: "10px",
               background: "rgba(201,152,42,0.1)", border: "1px solid rgba(201,152,42,0.2)",
@@ -201,7 +300,7 @@ export function SubscriptionPage() {
                   background: "rgba(255,255,255,0.02)", border: "1px solid var(--border-subtle)",
                 }}>
                   <div>
-                    <div style={{ fontWeight: 600, fontSize: "0.88rem" }}>{PLAN_LABEL[sub.plan]}</div>
+                    <div style={{ fontWeight: 600, fontSize: "0.88rem" }}>{PLAN_LABEL[sub.plan] ?? sub.plan}</div>
                     <div style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
                       {new Date(sub.started_at).toLocaleDateString("ar-DZ")}
                       {sub.ends_at && ` — ${new Date(sub.ends_at).toLocaleDateString("ar-DZ")}`}

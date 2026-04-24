@@ -131,11 +131,7 @@ export function CustomerLoginPage() {
         }, { onConflict: "id" });
 
         if (role === "barber" && licenseKey.trim()) {
-          const { data: keyData } = await supabase.from("license_keys")
-            .select("id, used_count").eq("key", licenseKey.trim().toUpperCase()).single();
-          if (keyData) {
-            await supabase.from("license_keys").update({ used_count: keyData.used_count + 1 }).eq("id", keyData.id);
-          }
+          localStorage.setItem("nawbatak_pending_license_key", licenseKey.trim().toUpperCase());
         }
         await redirectByRole(data.user.id, navigate, returnTo);
       }

@@ -17,6 +17,10 @@ function slugify(text: string) {
     .slice(0, 40) || `salon-${Date.now()}`;
 }
 
+function getPendingLicenseKey(): string | null {
+  return localStorage.getItem("nawbatak_pending_license_key") ?? null;
+}
+
 export function OnboardingPage() {
   const { user } = useAuth();
   const [, navigate] = useLocation();
@@ -58,7 +62,9 @@ export function OnboardingPage() {
     setSaving(true);
     setError("");
     try {
+      const pendingKey = getPendingLicenseKey();
       const slug = slugify(salonForm.name || salonForm.name_ar);
+
       const { data: salon, error: salonErr } = await supabase
         .from("salons")
         .insert({
@@ -76,6 +82,20 @@ export function OnboardingPage() {
         .single();
 
       if (salonErr || !salon) throw salonErr ?? new Error("لم يتم إنشاء الصالون");
+
+      if (pendingKey) {
+        const { data: rpcResult, error: rpcErr } = await supabase.rpc("apply_license_to_salon", {
+          p_salon_id: salon.id,
+          p_key: pendingKey,
+        });
+        if (rpcErr || (rpcResult && !rpcResult.success)) {
+          const msg = rpcResult?.error ?? rpcErr?.message ?? "حدث خطأ أثناء تطبيق مفتاح الترخيص";
+          setError(`تم إنشاء الصالون لكن لم يُطبَّق مفتاح الترخيص: ${msg}`);
+          setSaving(false);
+          return;
+        }
+        localStorage.removeItem("nawbatak_pending_license_key");
+      }
 
       const barberName = barberForm.name || barberForm.name_ar || profileForm.full_name || "الحلاق";
       const barberNameAr = barberForm.name_ar || barberForm.name || profileForm.full_name || "الحلاق";

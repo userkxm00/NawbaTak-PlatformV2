@@ -357,6 +357,7 @@ export type Database = {
           id: string
           is_active: boolean
           lat: number | null
+          license_key_id: string | null
           lng: number | null
           name: string
           name_ar: string | null
@@ -381,6 +382,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           lat?: number | null
+          license_key_id?: string | null
           lng?: number | null
           name: string
           name_ar?: string | null
@@ -405,6 +407,7 @@ export type Database = {
           id?: string
           is_active?: boolean
           lat?: number | null
+          license_key_id?: string | null
           lng?: number | null
           name?: string
           name_ar?: string | null
@@ -426,6 +429,13 @@ export type Database = {
             columns: ["owner_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "salons_license_key_id_fkey"
+            columns: ["license_key_id"]
+            isOneToOne: false
+            referencedRelation: "license_keys"
             referencedColumns: ["id"]
           },
         ]
