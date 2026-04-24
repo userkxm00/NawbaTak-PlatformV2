@@ -25,14 +25,17 @@ router.post("/chargily/checkout", async (req, res) => {
     return res.status(503).json({ error: "Chargily not configured" });
   }
 
-  const { plan = "basic", successUrl, failureUrl } = req.body as {
-    plan?: string; successUrl?: string; failureUrl?: string;
+  const { plan = "basic", successUrl, failureUrl, customerEmail } = req.body as {
+    plan?: string;
+    successUrl?: string;
+    failureUrl?: string;
+    customerEmail?: string;
   };
 
   const planInfo = PLAN_PRICES[plan] || PLAN_PRICES.basic;
   const origin = req.headers.origin || req.headers.referer || "https://nawbatak.dz";
 
-  const checkoutBody = {
+  const checkoutBody: Record<string, unknown> = {
     amount: planInfo.monthly,
     currency: "dzd",
     success_url: successUrl || `${origin}/buy-license?status=success&plan=${plan}`,
@@ -44,8 +47,12 @@ router.post("/chargily/checkout", async (req, res) => {
       price: planInfo.monthly,
       quantity: 1,
     }],
-    metadata: { plan },
+    metadata: { plan, customerEmail: customerEmail || "" },
   };
+
+  if (customerEmail) {
+    checkoutBody.customer = { email: customerEmail };
+  }
 
   try {
     const response = await fetch(`${CHARGILY_API}/checkouts`, {
@@ -71,7 +78,9 @@ router.post("/chargily/checkout", async (req, res) => {
 
 router.post("/chargily/webhook", async (req, res) => {
   const { id: paymentId, status, metadata } = req.body as {
-    id?: string; status?: string; metadata?: { plan?: string };
+    id?: string;
+    status?: string;
+    metadata?: { plan?: string; customerEmail?: string };
   };
 
   if (status !== "paid" || !paymentId) {
@@ -79,6 +88,7 @@ router.post("/chargily/webhook", async (req, res) => {
   }
 
   const plan = metadata?.plan || "basic";
+  const customerEmail = metadata?.customerEmail || "";
 
   const adminClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE, {
     auth: { autoRefreshToken: false, persistSession: false },
@@ -101,6 +111,9 @@ router.post("/chargily/webhook", async (req, res) => {
     attempts++;
   }
 
+  const noteParts = [`مدفوع عبر Chargily — ${new Date().toLocaleDateString("ar-DZ")}`];
+  if (customerEmail) noteParts.push(`البريد: ${customerEmail}`);
+
   await adminClient.from("license_keys").insert({
     key,
     plan,
@@ -109,11 +122,35 @@ router.post("/chargily/webhook", async (req, res) => {
     max_uses: 1,
     used_count: 0,
     payment_id: paymentId,
-    notes: `مدفوع عبر Chargily — ${new Date().toLocaleDateString("ar-DZ")}`,
+    notes: noteParts.join(" | "),
     is_active: true,
   });
 
   return res.json({ ok: true, key });
+});
+
+router.get("/chargily/license", async (req, res) => {
+  const checkoutId = (req.query.checkout_id as string) || "";
+
+  if (!checkoutId) {
+    return res.status(400).json({ error: "checkout_id required" });
+  }
+
+  const adminClient = createClient(SUPABASE_URL, SUPABASE_SERVICE_ROLE, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+
+  const { data, error } = await adminClient
+    .from("license_keys")
+    .select("key, plan, is_active")
+    .eq("payment_id", checkoutId)
+    .single();
+
+  if (error || !data) {
+    return res.status(404).json({ error: "not_found" });
+  }
+
+  return res.json({ key: data.key, plan: data.plan });
 });
 
 export default router;

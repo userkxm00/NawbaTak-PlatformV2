@@ -45,12 +45,18 @@ export function BuyLicensePage() {
   const search = useSearch();
   const params = new URLSearchParams(search);
   const status = params.get("status");
+  const checkoutId = params.get("checkout_id") || "";
+
   const [pricing, setPricing] = useState<PricingConfig>(DEFAULT_PRICING);
   const [selectedPlan, setSelectedPlan] = useState<Plan>("pro");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [contacts, setContacts] = useState<{ telegram?: string; whatsapp?: string; instagram?: string }>({});
   const [giftKey, setGiftKey] = useState<GiftKeyConfig | null>(null);
+  const [customerEmail, setCustomerEmail] = useState("");
+  const [licenseKey, setLicenseKey] = useState<string | null>(null);
+  const [keyCopied, setKeyCopied] = useState(false);
+  const [keyLoading, setKeyLoading] = useState(false);
 
   useEffect(() => {
     supabase.from("platform_settings").select("key,value").in("key", ["pricing", "contacts", "gift_key"])
@@ -67,6 +73,51 @@ export function BuyLicensePage() {
       }).catch(() => {});
   }, []);
 
+  useEffect(() => {
+    if (status !== "success" || !checkoutId) return;
+
+    let cancelled = false;
+    let timerId: ReturnType<typeof setTimeout>;
+
+    const poll = async (attempt: number) => {
+      if (cancelled) return;
+      setKeyLoading(true);
+      try {
+        const resp = await fetch(`${API_URL}/api-server/api/chargily/license?checkout_id=${encodeURIComponent(checkoutId)}`);
+        if (!cancelled && resp.ok) {
+          const data = await resp.json() as { key?: string };
+          if (data.key) {
+            setLicenseKey(data.key);
+            setKeyLoading(false);
+            return;
+          }
+        }
+      } catch { /* network error — retry */ }
+      if (!cancelled) {
+        if (attempt < 6) {
+          timerId = setTimeout(() => poll(attempt + 1), 3000);
+        } else {
+          setKeyLoading(false);
+        }
+      }
+    };
+
+    poll(0);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timerId);
+    };
+  }, [status, checkoutId]);
+
+  const handleCopyKey = () => {
+    if (!licenseKey) return;
+    navigator.clipboard.writeText(licenseKey).then(() => {
+      setKeyCopied(true);
+      setTimeout(() => setKeyCopied(false), 2500);
+    });
+  };
+
   const handleBuy = async () => {
     setLoading(true);
     setError(null);
@@ -79,6 +130,7 @@ export function BuyLicensePage() {
           plan: selectedPlan,
           successUrl: `${origin}/buy-license?status=success&plan=${selectedPlan}`,
           failureUrl: `${origin}/buy-license?status=failed`,
+          customerEmail: customerEmail.trim() || undefined,
         }),
       });
       const data = await resp.json() as { checkout_url?: string; error?: string };
@@ -119,14 +171,50 @@ export function BuyLicensePage() {
         <AnimatePresence>
           {status === "success" && (
             <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}
-              style={{ padding: "20px 24px", borderRadius: "14px", marginBottom: "28px", background: "rgba(74,222,128,0.08)", border: "1px solid rgba(74,222,128,0.3)", textAlign: "center" }}>
+              style={{ padding: "24px 28px", borderRadius: "14px", marginBottom: "28px", background: "rgba(74,222,128,0.08)", border: "1px solid rgba(74,222,128,0.3)", textAlign: "center" }}>
               <div style={{ fontSize: "2.5rem", marginBottom: "8px" }}>🎉</div>
               <h3 style={{ color: "#4ade80", fontWeight: 800, margin: "0 0 6px" }}>تم الدفع بنجاح!</h3>
-              <p style={{ color: "var(--text-secondary)", margin: "0 0 12px", fontSize: "0.9rem" }}>
-                تم إنشاء مفتاح الترخيص الخاص بك. ستصلك رسالة بالمفتاح أو تواصل مع الدعم.
-              </p>
+
+              {keyLoading && !licenseKey && (
+                <p style={{ color: "var(--text-secondary)", margin: "0 0 12px", fontSize: "0.9rem" }}>
+                  جاري استرجاع مفتاح الترخيص...
+                </p>
+              )}
+
+              {licenseKey && (
+                <div style={{ margin: "16px 0" }}>
+                  <p style={{ color: "var(--text-secondary)", margin: "0 0 12px", fontSize: "0.9rem" }}>
+                    مفتاح الترخيص الخاص بك — انسخه واحتفظ به
+                  </p>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: "10px", flexWrap: "wrap" }}>
+                    <code style={{
+                      padding: "10px 18px", borderRadius: "10px", background: "rgba(255,255,255,0.06)",
+                      border: "1px solid rgba(74,222,128,0.4)", color: "#4ade80",
+                      fontFamily: "monospace", letterSpacing: "2px", fontSize: "1.05rem", fontWeight: 700,
+                    }}>{licenseKey}</code>
+                    <button
+                      onClick={handleCopyKey}
+                      style={{
+                        padding: "10px 18px", borderRadius: "10px", border: "1px solid rgba(74,222,128,0.4)",
+                        background: keyCopied ? "rgba(74,222,128,0.15)" : "transparent",
+                        cursor: "pointer", color: "#4ade80", fontSize: "0.85rem", fontWeight: 700,
+                        fontFamily: "inherit", transition: "all 0.2s",
+                      }}
+                    >
+                      {keyCopied ? "✓ تم النسخ" : "📋 نسخ"}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {!keyLoading && !licenseKey && (
+                <p style={{ color: "var(--text-secondary)", margin: "0 0 12px", fontSize: "0.9rem" }}>
+                  سيظهر مفتاحك هنا خلال لحظات. إن لم يظهر، تواصل مع الدعم.
+                </p>
+              )}
+
               <Link href="/login">
-                <button style={{ padding: "10px 24px", borderRadius: "10px", border: "none", cursor: "pointer", background: "#4ade80", color: "#0F0F14", fontWeight: 700, fontFamily: "inherit" }}>
+                <button style={{ padding: "10px 24px", borderRadius: "10px", border: "none", cursor: "pointer", background: "#4ade80", color: "#0F0F14", fontWeight: 700, fontFamily: "inherit", marginTop: "12px" }}>
                   سجّل الآن بمفتاحك
                 </button>
               </Link>
@@ -216,6 +304,25 @@ export function BuyLicensePage() {
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: "12px", alignItems: "center" }}>
+          <div style={{ width: "100%", maxWidth: "420px" }}>
+            <label style={{ display: "block", color: "var(--text-secondary)", fontSize: "0.85rem", marginBottom: "6px", fontWeight: 600 }}>
+              📧 بريدك الإلكتروني (اختياري — لاستلام المفتاح)
+            </label>
+            <input
+              type="email"
+              value={customerEmail}
+              onChange={e => setCustomerEmail(e.target.value)}
+              placeholder="example@email.com"
+              dir="ltr"
+              style={{
+                width: "100%", padding: "12px 14px", borderRadius: "10px",
+                border: "1px solid var(--border-subtle)", background: "rgba(255,255,255,0.04)",
+                color: "var(--text-primary)", fontSize: "0.95rem", fontFamily: "inherit",
+                outline: "none", boxSizing: "border-box",
+              }}
+            />
+          </div>
+
           {error && (
             <div style={{ padding: "12px 20px", borderRadius: "10px", width: "100%", maxWidth: "420px", background: "rgba(239,68,68,0.08)", border: "1px solid rgba(239,68,68,0.25)", color: "#f87171", fontSize: "0.88rem", textAlign: "center" }}>
               ❌ {error}
