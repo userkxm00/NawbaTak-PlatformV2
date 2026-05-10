@@ -40,6 +40,7 @@ function RootLayoutNav() {
       <Stack.Screen name="booking/queue" options={{ animation: "slide_from_bottom", presentation: "modal" }} />
       <Stack.Screen name="booking/appointment" options={{ animation: "slide_from_bottom", presentation: "modal" }} />
       <Stack.Screen name="queue-tracker" options={{ animation: "slide_from_bottom", presentation: "modal" }} />
+      <Stack.Screen name="salon-settings" options={{ animation: "slide_from_right" }} />
     </Stack>
   );
 }

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View, Text, TouchableOpacity, StyleSheet, TextInput, ScrollView, Platform, Alert, ActivityIndicator,
 } from "react-native";
@@ -35,6 +35,21 @@ export default function ProfileScreen() {
   const [phone, setPhone] = useState(profile?.phone ?? "");
   const [saving, setSaving] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [ownsSalon, setOwnsSalon] = useState(false);
+
+  useEffect(() => {
+    if (!user || profile?.role !== "barber") {
+      setOwnsSalon(false);
+      return;
+    }
+    supabase
+      .from("salons")
+      .select("id", { count: "exact", head: true })
+      .eq("owner_id", user.id)
+      .then(({ count }) => {
+        setOwnsSalon((count ?? 0) > 0);
+      });
+  }, [user, profile?.role]);
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const bottomPad = Platform.OS === "web" ? 34 : 100;
@@ -137,6 +152,22 @@ export default function ProfileScreen() {
           ))}
         </View>
       </View>
+
+      {ownsSalon && (
+        <TouchableOpacity
+          style={styles.salonSettingsBtn}
+          onPress={() => router.push("/salon-settings")}
+          activeOpacity={0.8}
+        >
+          <View style={styles.salonSettingsBtnLeft}>
+            <View style={styles.salonSettingsIcon}>
+              <Ionicons name="storefront-outline" size={18} color={COLORS.gold} />
+            </View>
+            <Text style={styles.salonSettingsBtnText}>{t("salonSettingsBtn")}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={COLORS.textMuted} />
+        </TouchableOpacity>
+      )}
 
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>الحساب</Text>
@@ -294,6 +325,37 @@ const styles = StyleSheet.create({
   },
   infoLabel: { fontFamily: "Tajawal_400Regular", fontSize: 14, color: COLORS.textMuted, flex: 1, textAlign: "right" },
   infoValue: { fontFamily: "Tajawal_500Medium", fontSize: 14, color: COLORS.textPrimary, maxWidth: 160, textAlign: "right" },
+  salonSettingsBtn: {
+    width: "100%",
+    backgroundColor: COLORS.surface,
+    borderRadius: 16,
+    padding: 16,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderWidth: 1,
+    borderColor: COLORS.borderGold,
+  },
+  salonSettingsBtnLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  salonSettingsIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: COLORS.goldDim,
+    borderWidth: 1,
+    borderColor: COLORS.borderGold,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  salonSettingsBtnText: {
+    fontFamily: "Tajawal_700Bold",
+    fontSize: 15,
+    color: COLORS.textPrimary,
+  },
   signOutBtn: {
     flexDirection: "row",
     alignItems: "center",
