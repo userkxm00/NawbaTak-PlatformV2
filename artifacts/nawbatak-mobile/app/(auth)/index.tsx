@@ -79,7 +79,7 @@ export default function AuthScreen() {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       } else {
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        router.replace("/(tabs)");
+        router.replace("/");
       }
     } else {
       if (!name.trim()) {
@@ -148,7 +148,11 @@ export default function AuthScreen() {
 
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setLoading(false);
-      router.replace("/(tabs)");
+      if (role === "barber") {
+        router.replace("/(setup)/salon-setup");
+      } else {
+        router.replace("/(tabs)");
+      }
     }
   };
 

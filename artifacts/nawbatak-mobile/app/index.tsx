@@ -1,7 +1,8 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { View, Text, StyleSheet } from "react-native";
 import { Redirect } from "expo-router";
 import { useAuth } from "@/context/AuthContext";
+import { supabase } from "@/lib/supabase";
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
@@ -79,10 +80,36 @@ function LoadingScreen() {
 }
 
 export default function IndexScreen() {
-  const { session, loading } = useAuth();
+  const { session, loading, profile } = useAuth();
+  const [salonChecked, setSalonChecked] = useState(false);
+  const [hasSalon, setHasSalon] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (!session || !profile) return;
+    if (profile.role !== "barber") {
+      setSalonChecked(true);
+      return;
+    }
+    supabase
+      .from("salons")
+      .select("id")
+      .eq("owner_id", profile.id)
+      .limit(1)
+      .then(({ data }) => {
+        setHasSalon(data ? data.length > 0 : false);
+      })
+      .catch(() => {
+        setHasSalon(true);
+      })
+      .finally(() => {
+        setSalonChecked(true);
+      });
+  }, [session, profile]);
 
   if (loading) return <LoadingScreen />;
   if (!session) return <Redirect href="/(auth)" />;
+  if (profile?.role === "barber" && !salonChecked) return <LoadingScreen />;
+  if (profile?.role === "barber" && !hasSalon) return <Redirect href="/(setup)/salon-setup" />;
   return <Redirect href="/(tabs)" />;
 }
 

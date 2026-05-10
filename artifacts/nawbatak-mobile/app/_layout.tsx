@@ -34,6 +34,7 @@ function RootLayoutNav() {
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: COLORS.bg } }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="(auth)" />
+      <Stack.Screen name="(setup)" options={{ animation: "fade" }} />
       <Stack.Screen name="(tabs)" />
       <Stack.Screen name="salon/[id]" options={{ animation: "slide_from_right" }} />
       <Stack.Screen name="booking/queue" options={{ animation: "slide_from_bottom", presentation: "modal" }} />
