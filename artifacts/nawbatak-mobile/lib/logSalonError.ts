@@ -9,20 +9,26 @@ function hashName(name: string): string {
   return h.toString(16).padStart(8, "0");
 }
 
-export async function logSalonCreationError(opts: {
+export function logSalonCreationError(opts: {
   salonName: string;
   errorCode: string | null | undefined;
   errorMsg: string | null | undefined;
   attempt: number;
-}): Promise<void> {
-  try {
-    await supabase.from("salon_creation_errors").insert({
+}): void {
+  void supabase
+    .from("salon_creation_errors")
+    .insert({
       name_hash: hashName(opts.salonName.trim().toLowerCase()),
       error_code: opts.errorCode ?? null,
       error_msg: opts.errorMsg ?? null,
       attempt: opts.attempt,
+    })
+    .then(({ error }) => {
+      if (error) {
+        console.warn("[SalonErrorLog] Failed to log error:", error.message);
+      }
+    })
+    .catch((err: unknown) => {
+      console.warn("[SalonErrorLog] Unexpected throw:", err);
     });
-  } catch {
-    // Fire-and-forget — never surface logging failures to the user
-  }
 }
