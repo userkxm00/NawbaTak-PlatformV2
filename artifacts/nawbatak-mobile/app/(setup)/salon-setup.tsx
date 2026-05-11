@@ -43,6 +43,15 @@ function generateSlug(name: string): string {
   return `${base || "salon"}-${rand}`;
 }
 
+function generateFallbackSlug(): string {
+  const a = Math.random().toString(36).slice(2, 9);
+  const b = Math.random().toString(36).slice(2, 9);
+  return `salon-${a}${b}`;
+}
+
+const SLUG_DUPLICATE_CODE = "23505";
+const MAX_SLUG_ATTEMPTS = 3;
+
 export default function SalonSetupScreen() {
   const insets = useSafeAreaInsets();
   const { t } = useLang();
@@ -70,26 +79,42 @@ export default function SalonSetupScreen() {
 
     setLoading(true);
     try {
-      const slug = generateSlug(salonName.trim());
-      const { error: insertErr } = await supabase.from("salons").insert({
-        name: salonName.trim(),
-        name_ar: salonName.trim(),
-        slug,
-        owner_id: user.id,
-        address: address.trim() || null,
-        wilaya: wilaya || null,
-        city: wilaya || null,
-        is_active: true,
-      });
+      for (let attempt = 0; attempt < MAX_SLUG_ATTEMPTS; attempt++) {
+        const isLastAttempt = attempt === MAX_SLUG_ATTEMPTS - 1;
+        const slug = isLastAttempt
+          ? generateFallbackSlug()
+          : generateSlug(salonName.trim());
 
-      if (insertErr) {
+        const { error: insertErr } = await supabase.from("salons").insert({
+          name: salonName.trim(),
+          name_ar: salonName.trim(),
+          slug,
+          owner_id: user.id,
+          address: address.trim() || null,
+          wilaya: wilaya || null,
+          city: wilaya || null,
+          is_active: true,
+        });
+
+        if (!insertErr) {
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          router.replace("/(tabs)");
+          return;
+        }
+
+        if (insertErr.code === SLUG_DUPLICATE_CODE) {
+          if (isLastAttempt) {
+            setError(t("salonSetupDuplicateError"));
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+            return;
+          }
+          continue;
+        }
+
         setError(t("salonSetupError"));
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
         return;
       }
-
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      router.replace("/(tabs)");
     } catch {
       setError(t("salonSetupError"));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
