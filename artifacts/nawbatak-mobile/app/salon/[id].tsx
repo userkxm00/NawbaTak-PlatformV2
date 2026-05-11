@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useMemo, useEffect } from "react";
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet, Image,
   Dimensions, ActivityIndicator, Platform,
@@ -18,6 +18,166 @@ import { useAuth } from "@/context/AuthContext";
 import type { Salon, Service, Barber, Review } from "@/lib/types";
 
 const { width: SCREEN_W } = Dimensions.get("window");
+
+type DayKey = "saturday" | "sunday" | "monday" | "tuesday" | "wednesday" | "thursday" | "friday";
+interface DayHours { isOpen: boolean; open: string; close: string; }
+type WorkingHours = Record<DayKey, DayHours>;
+
+const DAY_KEYS: DayKey[] = ["saturday", "sunday", "monday", "tuesday", "wednesday", "thursday", "friday"];
+const DAY_LABELS_AR: Record<DayKey, string> = {
+  saturday: "السبت", sunday: "الأحد", monday: "الإثنين",
+  tuesday: "الثلاثاء", wednesday: "الأربعاء", thursday: "الخميس", friday: "الجمعة",
+};
+const JS_DAY_TO_KEY: DayKey[] = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+
+function parseWorkingHours(raw: unknown): WorkingHours | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const result: Partial<WorkingHours> = {};
+  for (const key of DAY_KEYS) {
+    const entry = obj[key];
+    if (entry && typeof entry === "object" && !Array.isArray(entry)) {
+      const e = entry as Record<string, unknown>;
+      result[key] = {
+        isOpen: Boolean(e.isOpen),
+        open: typeof e.open === "string" ? e.open : "09:00",
+        close: typeof e.close === "string" ? e.close : "18:00",
+      };
+    } else {
+      return null;
+    }
+  }
+  if (Object.keys(result).length !== DAY_KEYS.length) return null;
+  return result as WorkingHours;
+}
+
+function timeToMinutes(t: string): number {
+  const [h, m] = t.split(":").map(Number);
+  return (h ?? 0) * 60 + (m ?? 0);
+}
+
+function computeOpenStatus(hours: WorkingHours): { isOpen: boolean; todayKey: DayKey; todayHours: DayHours } {
+  const now = new Date();
+  const todayKey = JS_DAY_TO_KEY[now.getDay()];
+  const todayHours = hours[todayKey];
+  const currentMinutes = now.getHours() * 60 + now.getMinutes();
+  const isOpen =
+    todayHours.isOpen &&
+    currentMinutes >= timeToMinutes(todayHours.open) &&
+    currentMinutes < timeToMinutes(todayHours.close);
+  return { isOpen, todayKey, todayHours };
+}
+
+function WorkingHoursSection({ workingHours }: { workingHours: WorkingHours }) {
+  const [expanded, setExpanded] = useState(false);
+  const [openStatus, setOpenStatus] = useState(() => computeOpenStatus(workingHours));
+  const { isOpen, todayKey, todayHours } = openStatus;
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setOpenStatus(computeOpenStatus(workingHours));
+    }, 60_000);
+    return () => clearInterval(interval);
+  }, [workingHours]);
+
+  return (
+    <View style={whStyles.container}>
+      <TouchableOpacity style={whStyles.header} onPress={() => setExpanded(v => !v)} activeOpacity={0.8}>
+        <View style={whStyles.headerLeft}>
+          <Ionicons name="time-outline" size={16} color={COLORS.gold} />
+          <Text style={whStyles.headerTitle}>ساعات العمل</Text>
+        </View>
+        <View style={whStyles.headerRight}>
+          <View style={[whStyles.badge, isOpen ? whStyles.badgeOpen : whStyles.badgeClosed]}>
+            <Text style={[whStyles.badgeText, isOpen ? whStyles.badgeTextOpen : whStyles.badgeTextClosed]}>
+              {isOpen ? "مفتوح الآن" : "مغلق"}
+            </Text>
+          </View>
+          {todayHours.isOpen && (
+            <Text style={whStyles.todayTime}>{todayHours.open} – {todayHours.close}</Text>
+          )}
+          <Ionicons
+            name={expanded ? "chevron-up" : "chevron-down"}
+            size={16}
+            color={COLORS.textMuted}
+          />
+        </View>
+      </TouchableOpacity>
+
+      {expanded && (
+        <View style={whStyles.schedule}>
+          {DAY_KEYS.map(key => {
+            const dh = workingHours[key];
+            const isToday = key === todayKey;
+            return (
+              <View key={key} style={[whStyles.dayRow, isToday && whStyles.dayRowToday]}>
+                <Text style={[whStyles.dayName, isToday && whStyles.dayNameToday]}>
+                  {DAY_LABELS_AR[key]}
+                </Text>
+                {dh.isOpen ? (
+                  <Text style={[whStyles.dayTime, isToday && whStyles.dayTimeToday]}>
+                    {dh.open} – {dh.close}
+                  </Text>
+                ) : (
+                  <Text style={whStyles.dayClosed}>مغلق</Text>
+                )}
+              </View>
+            );
+          })}
+        </View>
+      )}
+    </View>
+  );
+}
+
+const whStyles = StyleSheet.create({
+  container: {
+    backgroundColor: COLORS.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    overflow: "hidden",
+  },
+  header: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: 14,
+  },
+  headerLeft: { flexDirection: "row", alignItems: "center", gap: 8 },
+  headerTitle: { fontFamily: "Tajawal_700Bold", fontSize: 15, color: COLORS.textPrimary },
+  headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
+  badge: {
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderWidth: 1,
+  },
+  badgeOpen: { backgroundColor: "rgba(74,222,128,0.12)", borderColor: "rgba(74,222,128,0.35)" },
+  badgeClosed: { backgroundColor: "rgba(248,113,113,0.12)", borderColor: "rgba(248,113,113,0.35)" },
+  badgeText: { fontFamily: "Tajawal_700Bold", fontSize: 12 },
+  badgeTextOpen: { color: "#4ADE80" },
+  badgeTextClosed: { color: "#F87171" },
+  todayTime: { fontFamily: "Inter_400Regular", fontSize: 12, color: COLORS.textMuted },
+  schedule: {
+    borderTopWidth: 1,
+    borderTopColor: COLORS.border,
+    paddingVertical: 4,
+  },
+  dayRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+  },
+  dayRowToday: { backgroundColor: COLORS.goldDim },
+  dayName: { fontFamily: "Tajawal_500Medium", fontSize: 14, color: COLORS.textSecondary },
+  dayNameToday: { fontFamily: "Tajawal_700Bold", color: COLORS.gold },
+  dayTime: { fontFamily: "Inter_400Regular", fontSize: 13, color: COLORS.textSecondary },
+  dayTimeToday: { color: COLORS.gold, fontFamily: "Inter_700Bold" },
+  dayClosed: { fontFamily: "Tajawal_400Regular", fontSize: 13, color: COLORS.textMuted },
+});
 
 export default function SalonDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -61,6 +221,7 @@ export default function SalonDetailScreen() {
   const { salon, services, barbers, reviews, queueCount } = data;
   const displayName = lang === "ar" ? (salon.name_ar ?? salon.name) : lang === "fr" ? (salon.name_fr ?? salon.name) : salon.name;
   const photos = [salon.cover_image, ...(salon.photos ?? [])].filter(Boolean) as string[];
+  const parsedWorkingHours = useMemo(() => parseWorkingHours(salon.working_hours), [salon.working_hours]);
 
   const goTo = useCallback((idx: number) => {
     const clamped = Math.max(0, Math.min(photos.length - 1, idx));
@@ -128,6 +289,8 @@ export default function SalonDetailScreen() {
           </View>
 
           {salon.description && <Text style={styles.description}>{salon.description}</Text>}
+
+          {parsedWorkingHours && <WorkingHoursSection workingHours={parsedWorkingHours} />}
 
           <View style={styles.statsRow}>
             <View style={styles.statItem}>
