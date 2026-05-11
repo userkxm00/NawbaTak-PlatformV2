@@ -12,9 +12,11 @@ import {
   Modal,
   FlatList,
   Switch,
+  Image,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Haptics from "expo-haptics";
+import * as ImagePicker from "expo-image-picker";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "@/lib/supabase";
@@ -123,6 +125,8 @@ export default function SalonSettingsScreen() {
   const [wilaya, setWilaya] = useState("");
   const [description, setDescription] = useState("");
   const [workingHours, setWorkingHours] = useState<WorkingHours>({ ...DEFAULT_HOURS });
+  const [coverImage, setCoverImage] = useState<string | null>(null);
+  const [uploadingCover, setUploadingCover] = useState(false);
   const [showWilayaPicker, setShowWilayaPicker] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -152,7 +156,7 @@ export default function SalonSettingsScreen() {
     (async () => {
       const { data, error: fetchErr } = await supabase
         .from("salons")
-        .select("id, name, address, wilaya, description, working_hours")
+        .select("id, name, address, wilaya, description, working_hours, cover_image")
         .eq("owner_id", user.id)
         .single();
 
@@ -163,12 +167,79 @@ export default function SalonSettingsScreen() {
         setWilaya(data.wilaya ?? "");
         setDescription(data.description ?? "");
         setWorkingHours(parseSavedHours(data.working_hours));
+        setCoverImage(data.cover_image ?? null);
       } else {
         setShouldRedirect(true);
       }
       setLoading(false);
     })();
   }, [user, profile]);
+
+  const pickAndUploadCoverImage = async () => {
+    if (!salonId) return;
+
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== "granted") {
+      setError(t("salonCoverPhotoUploadError"));
+      return;
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      allowsEditing: true,
+      aspect: [16, 9],
+      quality: 0.8,
+    });
+
+    if (result.canceled || !result.assets?.[0]) return;
+
+    const asset = result.assets[0];
+    setUploadingCover(true);
+    setError(null);
+
+    try {
+      const response = await fetch(asset.uri);
+      const blob = await response.blob();
+      const ext = asset.uri.split(".").pop()?.toLowerCase() ?? "jpg";
+      const path = `${salonId}/cover.${ext}`;
+
+      const { error: uploadErr } = await supabase.storage
+        .from("salon-covers")
+        .upload(path, blob, { upsert: true, contentType: `image/${ext === "jpg" ? "jpeg" : ext}` });
+
+      if (uploadErr) {
+        setError(t("salonCoverPhotoUploadError"));
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        return;
+      }
+
+      const { data: urlData } = supabase.storage
+        .from("salon-covers")
+        .getPublicUrl(path);
+
+      const publicUrl = `${urlData.publicUrl}?t=${Date.now()}`;
+
+      const { error: updateErr } = await supabase
+        .from("salons")
+        .update({ cover_image: publicUrl })
+        .eq("id", salonId)
+        .eq("owner_id", user!.id);
+
+      if (updateErr) {
+        setError(t("salonCoverPhotoUploadError"));
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        return;
+      }
+
+      setCoverImage(publicUrl);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch {
+      setError(t("salonCoverPhotoUploadError"));
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    } finally {
+      setUploadingCover(false);
+    }
+  };
 
   const toggleDay = (key: DayKey) => {
     setWorkingHours(prev => ({
@@ -269,6 +340,35 @@ export default function SalonSettingsScreen() {
 
         <View style={styles.iconCircle}>
           <Ionicons name="storefront-outline" size={32} color={COLORS.gold} />
+        </View>
+
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>{t("salonCoverPhoto")}</Text>
+          <TouchableOpacity
+            style={styles.coverPhotoBtn}
+            onPress={pickAndUploadCoverImage}
+            activeOpacity={0.8}
+            disabled={uploadingCover}
+          >
+            {uploadingCover ? (
+              <View style={styles.coverPhotoPlaceholder}>
+                <ActivityIndicator color={COLORS.gold} />
+              </View>
+            ) : coverImage ? (
+              <View style={styles.coverImageWrap}>
+                <Image source={{ uri: coverImage }} style={styles.coverImage} resizeMode="cover" />
+                <View style={styles.coverImageOverlay}>
+                  <Ionicons name="camera-outline" size={20} color="#fff" />
+                  <Text style={styles.coverImageOverlayText}>{t("salonCoverPhotoChange")}</Text>
+                </View>
+              </View>
+            ) : (
+              <View style={styles.coverPhotoPlaceholder}>
+                <Ionicons name="image-outline" size={32} color={COLORS.textMuted} />
+                <Text style={styles.coverPhotoPlaceholderText}>{t("salonCoverPhotoTap")}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
         </View>
 
         <View style={styles.card}>
@@ -660,5 +760,55 @@ const styles = StyleSheet.create({
   wilayaTextActive: {
     fontFamily: "Tajawal_700Bold",
     color: COLORS.gold,
+  },
+  coverPhotoBtn: {
+    width: "100%",
+    borderRadius: 12,
+    overflow: "hidden",
+  },
+  coverPhotoPlaceholder: {
+    width: "100%",
+    height: 160,
+    backgroundColor: COLORS.surface2,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderStyle: "dashed",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+  },
+  coverPhotoPlaceholderText: {
+    fontFamily: "Tajawal_400Regular",
+    fontSize: 13,
+    color: COLORS.textMuted,
+  },
+  coverImageWrap: {
+    width: "100%",
+    height: 160,
+    borderRadius: 12,
+    overflow: "hidden",
+    position: "relative",
+  },
+  coverImage: {
+    width: "100%",
+    height: "100%",
+  },
+  coverImageOverlay: {
+    position: "absolute",
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: "rgba(0,0,0,0.45)",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 8,
+    gap: 6,
+  },
+  coverImageOverlayText: {
+    fontFamily: "Tajawal_500Medium",
+    fontSize: 13,
+    color: "#fff",
   },
 });
