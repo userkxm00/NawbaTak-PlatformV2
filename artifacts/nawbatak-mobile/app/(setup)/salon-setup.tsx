@@ -20,6 +20,7 @@ import { supabase } from "@/lib/supabase";
 import { COLORS } from "@/constants/colors";
 import { useLang } from "@/context/LanguageContext";
 import { useAuth } from "@/context/AuthContext";
+import { logSalonCreationError } from "@/lib/logSalonError";
 
 const WILAYAS = [
   "أدرار", "الشلف", "الأغواط", "أم البواقي", "باتنة", "بجاية", "بسكرة",
@@ -103,6 +104,12 @@ export default function SalonSetupScreen() {
         }
 
         if (insertErr.code === SLUG_DUPLICATE_CODE) {
+          logSalonCreationError({
+            salonName: salonName.trim(),
+            errorCode: insertErr.code,
+            errorMsg: "duplicate_slug",
+            attempt: attempt + 1,
+          });
           if (isLastAttempt) {
             setError(t("salonSetupDuplicateError"));
             Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -111,11 +118,23 @@ export default function SalonSetupScreen() {
           continue;
         }
 
+        logSalonCreationError({
+          salonName: salonName.trim(),
+          errorCode: insertErr.code ?? null,
+          errorMsg: insertErr.message ?? null,
+          attempt: attempt + 1,
+        });
         setError(t("salonSetupError"));
         Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
         return;
       }
-    } catch {
+    } catch (err) {
+      logSalonCreationError({
+        salonName: salonName.trim(),
+        errorCode: null,
+        errorMsg: err instanceof Error ? err.message : "unexpected_catch",
+        attempt: MAX_SLUG_ATTEMPTS,
+      });
       setError(t("salonSetupError"));
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
