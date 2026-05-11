@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -53,6 +53,12 @@ function generateFallbackSlug(): string {
 const SLUG_DUPLICATE_CODE = "23505";
 const MAX_SLUG_ATTEMPTS = 3;
 
+function isOwnerDuplicateError(err: { code?: string; message?: string; details?: string }): boolean {
+  if (err.code !== SLUG_DUPLICATE_CODE) return false;
+  const haystack = `${err.message ?? ""} ${err.details ?? ""}`.toLowerCase();
+  return haystack.includes("owner_id");
+}
+
 export default function SalonSetupScreen() {
   const insets = useSafeAreaInsets();
   const { t } = useLang();
@@ -64,6 +70,31 @@ export default function SalonSetupScreen() {
   const [showWilayaPicker, setShowWilayaPicker] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [checking, setChecking] = useState(true);
+
+  useEffect(() => {
+    if (!user) {
+      setChecking(false);
+      return;
+    }
+    supabase
+      .from("salons")
+      .select("id")
+      .eq("owner_id", user.id)
+      .limit(1)
+      .then(({ data, error: queryErr }) => {
+        if (!queryErr && data && data.length > 0) {
+          setError(t("salonAlreadyExists"));
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+          router.replace("/(tabs)");
+        } else {
+          setChecking(false);
+        }
+      })
+      .catch(() => {
+        setChecking(false);
+      });
+  }, [user]);
 
   const handleCreate = async () => {
     setError(null);
@@ -100,6 +131,13 @@ export default function SalonSetupScreen() {
         if (!insertErr) {
           Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
           router.replace("/(tabs)");
+          return;
+        }
+
+        if (isOwnerDuplicateError(insertErr)) {
+          setError(t("salonAlreadyExists"));
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+          setTimeout(() => router.replace("/(tabs)"), 2000);
           return;
         }
 
@@ -141,6 +179,14 @@ export default function SalonSetupScreen() {
       setLoading(false);
     }
   };
+
+  if (checking) {
+    return (
+      <View style={styles.checkingContainer}>
+        <ActivityIndicator size="large" color={COLORS.gold} />
+      </View>
+    );
+  }
 
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
@@ -259,6 +305,12 @@ export default function SalonSetupScreen() {
 }
 
 const styles = StyleSheet.create({
+  checkingContainer: {
+    flex: 1,
+    backgroundColor: COLORS.bg,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   container: {
     flexGrow: 1,
     backgroundColor: COLORS.bg,

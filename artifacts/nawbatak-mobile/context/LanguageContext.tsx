@@ -167,6 +167,7 @@ const translations: Record<Lang, Record<string, string>> = {
     queueCallError: "تعذّر استدعاء الزبون، حاول مجدداً",
     queueServeError: "تعذّر تحديد الزبون كمخدوم، حاول مجدداً",
     toggleError: "تعذّر تغيير حالة الصالون، حاول مجدداً",
+    salonAlreadyExists: "لديك صالون بالفعل، جارٍ توجيهك إلى لوحة التحكم...",
   },
   fr: {
     home: "Accueil",
@@ -324,6 +325,7 @@ const translations: Record<Lang, Record<string, string>> = {
     queueCallError: "Impossible d'appeler le client, réessayez",
     queueServeError: "Impossible de marquer le client comme servi, réessayez",
     toggleError: "Impossible de changer l'état du salon, réessayez",
+    salonAlreadyExists: "Vous avez déjà un salon, redirection vers le tableau de bord...",
   },
   en: {
     home: "Home",
@@ -481,6 +483,7 @@ const translations: Record<Lang, Record<string, string>> = {
     queueCallError: "Failed to call customer, please try again",
     queueServeError: "Failed to mark as served, please try again",
     toggleError: "Failed to update salon status, please try again",
+    salonAlreadyExists: "You already have a salon. Taking you to your dashboard...",
   },
 };
 
