@@ -1,48 +1,26 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useLocation } from "wouter";
+import { useTranslation } from "react-i18next";
 import { supabase } from "../../lib/supabase";
 import { useAuth } from "../../contexts/AuthContext";
 import { DashboardProvider } from "../../contexts/DashboardContext";
+import { WILAYAS, MUNICIPALITIES, Location } from "../../lib/municipalities";
+import { MapPin, Navigation } from "lucide-react";
 
 type Step = 1 | 2 | 3;
 
-function slugify(text: string) {
-  return text
-    .toLowerCase()
-    .replace(/[\u0600-\u06FF]/g, "")
-    .replace(/\s+/g, "-")
-    .replace(/[^a-z0-9-]/g, "")
-    .replace(/-+/g, "-")
-    .slice(0, 40) || `salon-${Date.now()}`;
-}
-
-function getPendingLicenseKey(): string | null {
+function getPendingLicense() {
   return localStorage.getItem("nawbatak_pending_license_key") ?? null;
 }
 
-export function OnboardingPage() {
-  const { user } = useAuth();
-  const [, navigate] = useLocation();
-  const [step, setStep] = useState<Step>(1);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-
-  const [salonForm, setSalonForm] = useState({
-    name: "", name_ar: "", city: "", address: "", wilaya: "",
-  });
-  const [barberForm, setBarberForm] = useState({ name: "", name_ar: "" });
-  const [profileForm, setProfileForm] = useState({ full_name: "", phone: "" });
-
-  const sf = (f: keyof typeof salonForm) => (v: string) => setSalonForm(p => ({ ...p, [f]: v }));
-  const bf = (f: keyof typeof barberForm) => (v: string) => setBarberForm(p => ({ ...p, [f]: v }));
-  const pf = (f: keyof typeof profileForm) => (v: string) => setProfileForm(p => ({ ...p, [f]: v }));
-
-  function Field({ label, value, onChange, placeholder }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string }) {
-    return (
-      <div>
-        <label style={{ display: "block", fontSize: "0.8rem", color: "var(--text-muted)", marginBottom: "4px" }}>{label}</label>
+function Field({ label, value, onChange, placeholder, type = "text", children }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; type?: string; children?: React.ReactNode }) {
+  return (
+    <div style={{ position: "relative" }}>
+      <label style={{ display: "block", fontSize: "0.8rem", color: "var(--text-muted)", marginBottom: "4px" }}>{label}</label>
+      {children ? children : (
         <input
+          type={type}
           value={value}
           onChange={e => onChange(e.target.value)}
           placeholder={placeholder}
@@ -52,20 +30,89 @@ export function OnboardingPage() {
             color: "var(--text-primary)", fontSize: "0.88rem", fontFamily: "inherit", outline: "none",
           }}
         />
-      </div>
+      )}
+    </div>
+  );
+}
+
+export function OnboardingPage() {
+  const { i18n } = useTranslation();
+  const lang = i18n.language === "ar" ? "ar" : "fr";
+  const { user } = useAuth();
+  const [, navigate] = useLocation();
+  const [step, setStep] = useState<Step>(1);
+  const [saving, setSaving] = useState(false);
+  const [locating, setLocating] = useState(false);
+  const [error, setError] = useState("");
+
+  const [salonForm, setSalonForm] = useState({
+    name: "", name_ar: "", city: "", address: "", wilaya: "", wilaya_id: null as number | null, lat: null as number | null, lng: null as number | null
+  });
+  const [barberForm, setBarberForm] = useState({ name: "", name_ar: "" });
+  const [profileForm, setProfileForm] = useState({ full_name: "", phone: "" });
+
+  const sf = (f: keyof typeof salonForm) => (v: any) => setSalonForm(p => ({ ...p, [f]: v }));
+  const bf = (f: keyof typeof barberForm) => (v: string) => setBarberForm(p => ({ ...p, [f]: v }));
+  const pf = (f: keyof typeof profileForm) => (v: string) => setProfileForm(p => ({ ...p, [f]: v }));
+
+  const handleGPS = () => {
+    if (!navigator.geolocation) {
+      setError("متصفحك لا يدعم تحديد الموقع");
+      return;
+    }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      async (pos) => {
+        const { latitude, longitude } = pos.coords;
+        setSalonForm(p => ({ ...p, lat: latitude, lng: longitude }));
+        try {
+          const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${latitude}&lon=${longitude}&format=json&accept-language=${lang}`);
+          const data = await res.json();
+          if (data.display_name) {
+            sf("address")(data.display_name);
+          }
+        } catch (e) {
+          console.error("Geocoding error", e);
+        } finally {
+          setLocating(false);
+        }
+      },
+      (err) => {
+        setError("تعذر تحديد الموقع. يرجى التأكد من تفعيل الـ GPS");
+        setLocating(false);
+      },
+      { timeout: 10000 }
     );
-  }
+  };
 
   const handleSubmit = async () => {
     if (!user) return;
-    if (!salonForm.name_ar || !salonForm.city) { setError("يرجى ملء الاسم والمدينة"); return; }
     setSaving(true);
     setError("");
-    try {
-      const pendingKey = getPendingLicenseKey();
-      const slug = slugify(salonForm.name || salonForm.name_ar);
 
-      const { data: salon, error: salonErr } = await supabase
+    try {
+      // ── Prevent duplicate salons ──
+      const { data: existingSalon } = await supabase
+        .from("salons")
+        .select("id")
+        .eq("owner_id", user.id)
+        .limit(1)
+        .maybeSingle();
+
+      if (existingSalon) {
+        // User already has a salon — apply license key if pending and redirect
+        const licenseKey = getPendingLicense();
+        if (licenseKey) {
+          await supabase.rpc("apply_license_to_salon", { p_key: licenseKey, p_salon_id: existingSalon.id });
+          localStorage.removeItem("nawbatak_pending_license_key");
+        }
+        navigate("/dashboard");
+        return;
+      }
+
+      const slug = (salonForm.name || salonForm.name_ar).toLowerCase().replace(/[^a-z0-9]/g, '-') + '-' + Math.random().toString(36).substring(2, 6);
+      
+      const { data: salon, error: sErr } = await supabase
         .from("salons")
         .insert({
           name: salonForm.name || salonForm.name_ar,
@@ -73,6 +120,8 @@ export function OnboardingPage() {
           city: salonForm.city,
           address: salonForm.address,
           wilaya: salonForm.wilaya,
+          lat: salonForm.lat,
+          lng: salonForm.lng,
           owner_id: user.id,
           slug,
           subscription_plan: "trial",
@@ -81,100 +130,154 @@ export function OnboardingPage() {
         .select()
         .single();
 
-      if (salonErr || !salon) throw salonErr ?? new Error("لم يتم إنشاء الصالون");
+      if (sErr) throw sErr;
 
-      if (pendingKey) {
-        const { data: rpcResult, error: rpcErr } = await supabase.rpc("apply_license_to_salon", {
-          p_salon_id: salon.id,
-          p_key: pendingKey,
+      const { error: bErr } = await supabase
+        .from("barbers")
+        .insert({
+          salon_id: salon.id,
+          name: barberForm.name || profileForm.full_name,
+          name_ar: barberForm.name_ar || profileForm.full_name,
+          profile_id: user.id
         });
-        if (rpcErr || (rpcResult && !rpcResult.success)) {
-          const msg = rpcResult?.error ?? rpcErr?.message ?? "حدث خطأ أثناء تطبيق مفتاح الترخيص";
-          setError(`تم إنشاء الصالون لكن لم يُطبَّق مفتاح الترخيص: ${msg}`);
-          setSaving(false);
-          return;
-        }
+
+      if (bErr) throw bErr;
+
+      const { error: pErr } = await supabase
+        .from("profiles")
+        .update({
+          full_name: profileForm.full_name,
+          phone: profileForm.phone,
+          onboarded: true,
+          role: "barber"
+        })
+        .eq("id", user.id);
+
+      if (pErr) throw pErr;
+
+      const licenseKey = getPendingLicense();
+      if (licenseKey) {
+        const { data: rpcResult, error: rpcErr } = await supabase.rpc("apply_license_to_salon", {
+          p_key: licenseKey,
+          p_salon_id: salon.id,
+        });
         localStorage.removeItem("nawbatak_pending_license_key");
+
+        if (rpcErr) {
+          console.error("License RPC error:", rpcErr);
+        } else if (rpcResult && typeof rpcResult === "object" && "success" in rpcResult) {
+          const result = rpcResult as { success: boolean; plan?: string; error?: string };
+          if (!result.success) {
+            console.error("License activation failed:", result.error);
+          } else {
+            console.log("✅ License activated — plan:", result.plan);
+          }
+        }
       }
 
-      const barberName = barberForm.name || barberForm.name_ar || profileForm.full_name || "الحلاق";
-      const barberNameAr = barberForm.name_ar || barberForm.name || profileForm.full_name || "الحلاق";
-      await supabase.from("barbers").insert({
-        name: barberName,
-        name_ar: barberNameAr,
-        salon_id: salon.id,
-        profile_id: user.id,
-        is_active: true,
-      });
-
-      if (profileForm.full_name || profileForm.phone) {
-        await supabase.from("profiles").update({
-          full_name: profileForm.full_name || undefined,
-          phone: profileForm.phone || undefined,
-        }).eq("id", user.id);
-      }
-      await supabase.rpc("promote_self_to_barber");
-
-      navigate("/dashboard/home");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "حدث خطأ، يرجى المحاولة مجدداً");
+      navigate("/dashboard");
+    } catch (e: any) {
+      setError(e.message);
     } finally {
       setSaving(false);
     }
   };
 
-  const STEPS = [
-    { num: 1, label: "الصالون" },
-    { num: 2, label: "الحلاق" },
-    { num: 3, label: "ملفك الشخصي" },
-  ];
+  const getName = (loc: Location) => lang === "ar" ? loc.name_ar : loc.name_fr;
 
   return (
-    <div style={{
-      minHeight: "100vh", background: "var(--bg-dark)",
-      display: "flex", alignItems: "center", justifyContent: "center",
-      padding: "20px",
-    }}>
-      <div style={{ width: "100%", maxWidth: "500px" }}>
-        <motion.div initial={{ opacity: 0, y: -20 }} animate={{ opacity: 1, y: 0 }} style={{ textAlign: "center", marginBottom: "32px" }}>
-          <div style={{ fontSize: "2.5rem", marginBottom: "8px" }}>💈</div>
-          <h1 style={{ fontSize: "1.6rem", fontWeight: 800, color: "var(--gold)" }}>أهلاً بك في نوبتك</h1>
-          <p style={{ color: "var(--text-muted)", fontSize: "0.9rem", marginTop: "6px" }}>لنبدأ بإعداد صالونك في دقيقتين</p>
-        </motion.div>
+    <DashboardProvider>
+      <div style={{ minHeight: "100vh", background: "#0F0F13", color: "white", padding: "20px", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <div style={{ width: "100%", maxWidth: "500px" }}>
+          <div style={{ textAlign: "center", marginBottom: "30px" }}>
+            <h1 style={{ fontSize: "1.8rem", fontWeight: "700", marginBottom: "8px", background: "linear-gradient(135deg, #fff 0%, var(--gold) 100%)", WebkitBackgroundClip: "text", WebkitTextFillColor: "transparent" }}>
+              {step === 1 ? "معلومات الصالون" : step === 2 ? "معلومات الحلاق" : "الملف الشخصي"}
+            </h1>
+            <p style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>أكمل الخطوات البسيطة لبدء استخدام نوبتك</p>
+          </div>
 
-        <div style={{ display: "flex", justifyContent: "center", gap: "8px", marginBottom: "28px" }}>
-          {STEPS.map(s => (
-            <div key={s.num} style={{ display: "flex", alignItems: "center", gap: "4px" }}>
-              <div style={{
-                width: 28, height: 28, borderRadius: "50%", display: "flex", alignItems: "center", justifyContent: "center",
-                fontSize: "0.78rem", fontWeight: 700,
-                background: step >= s.num ? "linear-gradient(135deg, var(--gold-light), var(--gold))" : "rgba(255,255,255,0.07)",
-                color: step >= s.num ? "#1A1A24" : "var(--text-muted)",
-              }}>
-                {step > s.num ? "✓" : s.num}
-              </div>
-              <span style={{ fontSize: "0.75rem", color: step >= s.num ? "var(--gold)" : "var(--text-muted)" }}>{s.label}</span>
-              {s.num < 3 && <div style={{ width: 24, height: 1, background: step > s.num ? "var(--gold)" : "var(--border-subtle)" }} />}
-            </div>
-          ))}
-        </div>
-
-        <div className="glass-card" style={{ padding: "28px" }}>
-          <AnimatePresence mode="wait">
-            {step === 1 && (
-              <motion.div key="s1" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
-                <h2 style={{ fontWeight: 700, fontSize: "1.05rem", marginBottom: "18px", color: "var(--text-primary)" }}>📋 معلومات الصالون</h2>
-                <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
-                  <Field label="اسم الصالون (عربي) *" value={salonForm.name_ar} onChange={sf("name_ar")} placeholder="مثال: صالون الأناقة" />
-                  <Field label="اسم الصالون (لاتيني)" value={salonForm.name} onChange={sf("name")} placeholder="مثال: Salon Al Anaka" />
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
-                    <Field label="المدينة *" value={salonForm.city} onChange={sf("city")} placeholder="الجزائر" />
-                    <Field label="الولاية (رقم)" value={salonForm.wilaya} onChange={sf("wilaya")} placeholder="16" />
+          <div style={{ background: "rgba(255,255,255,0.03)", border: "1px solid var(--border-subtle)", borderRadius: "24px", padding: "30px", backdropFilter: "blur(10px)" }}>
+            <AnimatePresence mode="wait">
+              {step === 1 && (
+                <motion.div key="s1" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
+                  <div style={{ display: "flex", flexDirection: "column", gap: "20px" }}>
+                    <Field label="اسم الصالون (عربي) *" value={salonForm.name_ar} onChange={sf("name_ar")} placeholder="مثال: صالون الأناقة" />
+                    <Field label="اسم الصالون (لاتيني)" value={salonForm.name} onChange={sf("name")} placeholder="مثال: Salon Al Anaka" />
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "10px" }}>
+                      <Field label="الولاية *" value={salonForm.wilaya} onChange={sf("wilaya")}>
+                        <select
+                          value={salonForm.wilaya_id || ""}
+                          onChange={e => {
+                            const id = Number(e.target.value);
+                            const w = WILAYAS.find(x => x.id === id);
+                            setSalonForm(p => ({ ...p, wilaya_id: id, wilaya: w ? w.name_ar : "", city: "" }));
+                          }}
+                          style={{
+                            width: "100%", padding: "10px 14px", borderRadius: "10px",
+                            background: "rgba(255,255,255,0.05)", border: "1px solid var(--border-subtle)",
+                            color: "var(--text-primary)", fontSize: "0.88rem", fontFamily: "inherit", outline: "none",
+                            appearance: "none"
+                          }}
+                        >
+                          <option value="">{lang === "ar" ? "اختر الولاية" : "Choisir Wilaya"}</option>
+                          {WILAYAS.map(w => <option key={w.id} value={w.id}>{getName(w)}</option>)}
+                        </select>
+                      </Field>
+                      <Field label="البلدية *" value={salonForm.city} onChange={sf("city")}>
+                        <select
+                          value={salonForm.city}
+                          onChange={e => sf("city")(e.target.value)}
+                          disabled={!salonForm.wilaya_id}
+                          style={{
+                            width: "100%", padding: "10px 14px", borderRadius: "10px",
+                            background: "rgba(255,255,255,0.05)", border: "1px solid var(--border-subtle)",
+                            color: "var(--text-primary)", fontSize: "0.88rem", fontFamily: "inherit", outline: "none",
+                            appearance: "none", opacity: !salonForm.wilaya_id ? 0.5 : 1
+                          }}
+                        >
+                          <option value="">{lang === "ar" ? "اختر البلدية" : "Choisir Commune"}</option>
+                          {salonForm.wilaya_id && MUNICIPALITIES[salonForm.wilaya_id]?.map(m => (
+                            <option key={m.name_ar} value={m.name_ar}>{lang === "ar" ? m.name_ar : m.name_fr}</option>
+                          ))}
+                        </select>
+                      </Field>
+                    </div>
+                    <Field label="العنوان التفصيلي" value={salonForm.address} onChange={sf("address")}>
+                      <div style={{ position: "relative" }}>
+                        <input
+                          value={salonForm.address}
+                          onChange={e => sf("address")(e.target.value)}
+                          placeholder="الشارع، رقم المحل..."
+                          style={{
+                            width: "100%", padding: "10px 45px 10px 14px", borderRadius: "10px",
+                            background: "rgba(255,255,255,0.05)", border: "1px solid var(--border-subtle)",
+                            color: "var(--text-primary)", fontSize: "0.88rem", fontFamily: "inherit", outline: "none",
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={handleGPS}
+                          disabled={locating}
+                          style={{
+                            position: "absolute", right: "8px", top: "50%", transform: "translateY(-50%)",
+                            background: "var(--gold)", border: "none", borderRadius: "8px",
+                            width: "32px", height: "32px", display: "flex", alignItems: "center", justifyContent: "center",
+                            cursor: "pointer", color: "#1A1A24"
+                          }}
+                          title="تحديد الموقع عبر GPS"
+                        >
+                          {locating ? <span className="animate-spin">⏳</span> : <Navigation size={16} />}
+                        </button>
+                      </div>
+                    </Field>
+                    {salonForm.lat && (
+                      <p style={{ fontSize: "0.7rem", color: "var(--gold)", display: "flex", alignItems: "center", gap: "4px" }}>
+                        <MapPin size={12} /> تم تحديد الإحداثيات: {salonForm.lat.toFixed(4)}, {salonForm.lng?.toFixed(4)}
+                      </p>
+                    )}
                   </div>
-                  <Field label="العنوان التفصيلي" value={salonForm.address} onChange={sf("address")} />
-                </div>
-              </motion.div>
-            )}
+                </motion.div>
+              )}
             {step === 2 && (
               <motion.div key="s2" initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: -20 }}>
                 <h2 style={{ fontWeight: 700, fontSize: "1.05rem", marginBottom: "18px", color: "var(--text-primary)" }}>✂️ معلومات الحلاق الرئيسي</h2>
@@ -226,8 +329,9 @@ export function OnboardingPage() {
             </button>
           </div>
         </div>
+        </div>
       </div>
-    </div>
+    </DashboardProvider>
   );
 }
 

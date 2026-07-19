@@ -67,9 +67,20 @@ export function ServicesPage() {
     if (!salonId || !form.name_ar) return;
     setSaving(true);
     if (editing) {
-      await supabase.from("services").update({ ...form, price: Number(form.price), duration_minutes: Number(form.duration_minutes) }).eq("id", editing.id);
+      await supabase.from("services").update({ 
+        ...form, 
+        price: Number(form.price), 
+        duration_minutes: Number(form.duration_minutes),
+        image_url: form.image_url || null
+      }).eq("id", editing.id);
     } else {
-      await supabase.from("services").insert({ ...form, salon_id: salonId, price: Number(form.price), duration_minutes: Number(form.duration_minutes) });
+      await supabase.from("services").insert({ 
+        ...form, 
+        salon_id: salonId, 
+        price: Number(form.price), 
+        duration_minutes: Number(form.duration_minutes),
+        image_url: form.image_url || null
+      });
     }
     setSaving(false);
     setModalOpen(false);
@@ -95,8 +106,10 @@ export function ServicesPage() {
         <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "24px" }}>
             <div>
-              <h1 style={{ fontSize: "1.4rem", fontWeight: 800, color: "var(--text-primary)", marginBottom: "4px" }}>✂️ الخدمات</h1>
-              <p style={{ color: "var(--text-muted)", fontSize: "0.82rem" }}>{services.length} خدمة</p>
+              <h1 style={{ fontSize: "1.4rem", fontWeight: 800, color: "var(--text-primary)", marginBottom: "4px" }}>✂️ الخدمات والأسعار</h1>
+              <p style={{ color: "var(--text-muted)", fontSize: "0.82rem" }}>
+                تظهر هذه الخدمات والأسعار للزبائن عند البحث عن صالونك. يمكنك إضافة حلاقة كبار، صغار، لحية، إلخ.
+              </p>
             </div>
             <button
               onClick={openAdd}
@@ -133,14 +146,18 @@ export function ServicesPage() {
                 style={{ padding: "14px 18px", display: "flex", justifyContent: "space-between", alignItems: "center", gap: "12px" }}
               >
                 <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
-                  <div style={{
-                    width: 40, height: 40, borderRadius: "10px", flexShrink: 0,
-                    background: svc.is_active ? "rgba(201,152,42,0.12)" : "rgba(255,255,255,0.04)",
-                    display: "flex", alignItems: "center", justifyContent: "center",
-                    fontSize: "1.2rem",
-                  }}>
-                    ✂️
-                  </div>
+                  {svc.image_url ? (
+                    <img src={svc.image_url} alt="" style={{ width: 40, height: 40, borderRadius: "10px", objectFit: "cover" }} />
+                  ) : (
+                    <div style={{
+                      width: 40, height: 40, borderRadius: "10px", flexShrink: 0,
+                      background: svc.is_active ? "rgba(201,152,42,0.12)" : "rgba(255,255,255,0.04)",
+                      display: "flex", alignItems: "center", justifyContent: "center",
+                      fontSize: "1.2rem",
+                    }}>
+                      ✂️
+                    </div>
+                  )}
                   <div>
                     <div style={{ fontWeight: 700, color: svc.is_active ? "var(--text-primary)" : "var(--text-muted)", marginBottom: "2px" }}>
                       {svc.name_ar}
@@ -239,8 +256,7 @@ export function ServicesPage() {
 
                 <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
                   <Input label="اسم الخدمة (عربي) *" value={form.name_ar ?? ""} onChange={f("name_ar")} />
-                  <Input label="Nom du service (français)" value={form.name_fr ?? ""} onChange={f("name_fr")} />
-                  <Input label="Service name (English)" value={form.name_en ?? ""} onChange={f("name_en")} />
+                  <Input label="رابط صورة الخدمة (اختياري)" value={form.image_url ?? ""} onChange={f("image_url")} placeholder="https://..." />
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px" }}>
                     <Input label="السعر (دج)" value={form.price ?? 0} onChange={f("price")} type="number" min={0} />
                     <Input label="المدة (دقيقة)" value={form.duration_minutes ?? 30} onChange={f("duration_minutes")} type="number" min={5} />

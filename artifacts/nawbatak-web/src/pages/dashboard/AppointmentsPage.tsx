@@ -74,6 +74,35 @@ export function AppointmentsPage() {
 
   const updateStatus = async (id: string, status: AppStatus) => {
     setActionLoading(id);
+
+    // Loyalty Points Logic
+    if (status === "completed") {
+      const { data: entry } = await supabase
+        .from("appointments")
+        .select("salon_id, customer_id")
+        .eq("id", id)
+        .single();
+
+      if (entry?.customer_id) {
+        const { data: salon } = await supabase
+          .from("salons")
+          .select("loyalty_enabled, points_per_service")
+          .eq("id", entry.salon_id)
+          .single();
+
+        if (salon?.loyalty_enabled) {
+          const { data: profile } = await supabase
+            .from("profiles")
+            .select("loyalty_points")
+            .eq("id", entry.customer_id)
+            .single();
+
+          const newPoints = (profile?.loyalty_points || 0) + (salon.points_per_service || 1);
+          await supabase.from("profiles").update({ loyalty_points: newPoints }).eq("id", entry.customer_id);
+        }
+      }
+    }
+
     await supabase.from("appointments").update({ status }).eq("id", id);
     setActionLoading(null);
     await fetchAppointments();

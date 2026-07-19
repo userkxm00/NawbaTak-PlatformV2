@@ -18,15 +18,17 @@ export function ProfilePage() {
   const [, navigate] = useLocation();
   const [fullName, setFullName] = useState("");
   const [phone, setPhone] = useState("");
+  const [points, setPoints] = useState(0);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     if (!user) return;
-    supabase.from("profiles").select("full_name, phone").eq("id", user.id).single().then(({ data }) => {
+    supabase.from("profiles").select("full_name, phone, loyalty_points").eq("id", user.id).single().then(({ data }) => {
       if (data) {
         setFullName(data.full_name ?? "");
         setPhone(data.phone ?? user.phone ?? "");
+        setPoints(data.loyalty_points ?? 0);
       } else {
         setPhone(user.phone ?? "");
       }
@@ -76,6 +78,34 @@ export function ProfilePage() {
             <p style={{ color: "var(--text-muted)", fontSize: "0.9rem" }}>
               {user?.phone ?? (phone || t("app.noPhone"))}
             </p>
+          </div>
+
+          <div className="glass-card" style={{ 
+            padding: "20px", 
+            marginBottom: "32px", 
+            background: "linear-gradient(135deg, rgba(201,152,42,0.15), rgba(15,15,20,0.4))",
+            border: "1px solid rgba(201,152,42,0.3)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            position: "relative",
+            overflow: "hidden"
+          }}>
+            <div style={{ position: "absolute", top: -20, right: -20, fontSize: "5rem", opacity: 0.05, transform: "rotate(-15deg)" }}>🎁</div>
+            <div>
+              <div style={{ fontSize: "0.8rem", color: "var(--gold)", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: "4px" }}>
+                {t("app.loyaltyBalance") || "رصيد النقاط"}
+              </div>
+              <div style={{ fontSize: "1.8rem", fontWeight: 900, color: "var(--text-primary)" }}>
+                {points} <span style={{ fontSize: "0.9rem", color: "var(--text-muted)", fontWeight: 400 }}>نقطة</span>
+              </div>
+            </div>
+            <div style={{ textAlign: "right" }}>
+              <div style={{ fontSize: "1.8rem" }}>🏆</div>
+              <p style={{ fontSize: "0.7rem", color: "var(--text-muted)", maxWidth: "100px", lineHeight: 1.3 }}>
+                احصد النقاط واحصل على حلاقة مجانية!
+              </p>
+            </div>
           </div>
 
           <section style={{ marginBottom: "24px" }}>

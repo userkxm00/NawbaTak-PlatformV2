@@ -1,6 +1,10 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/lib/supabase";
+import {
+  registerForPushNotificationsAsync,
+  unregisterPushToken,
+} from "@/lib/pushNotifications";
 import type { Profile } from "@/lib/types";
 
 interface AuthContextValue {
@@ -40,31 +44,56 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (user) await fetchProfile(user.id);
   };
 
+  // Register push notifications after successful auth
+  const registerPush = async (userId: string) => {
+    try {
+      await registerForPushNotificationsAsync(userId);
+    } catch {
+      // Non-critical — silently fail
+    }
+  };
+
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session: s } }) => {
       setSession(s);
       setUser(s?.user ?? null);
-      if (s?.user) fetchProfile(s.user.id).finally(() => setLoading(false));
-      else setLoading(false);
+      if (s?.user) {
+        fetchProfile(s.user.id).finally(() => setLoading(false));
+        registerPush(s.user.id);
+      } else {
+        setLoading(false);
+      }
     });
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, s) => {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, s) => {
       setSession(s);
       setUser(s?.user ?? null);
-      if (s?.user) fetchProfile(s.user.id);
-      else setProfile(null);
+      if (s?.user) {
+        fetchProfile(s.user.id);
+        registerPush(s.user.id);
+      } else {
+        setProfile(null);
+      }
     });
 
     return () => subscription.unsubscribe();
   }, []);
 
   const signOut = async () => {
+    // Unregister push token before signing out
+    if (user) {
+      await unregisterPushToken(user.id);
+    }
     await supabase.auth.signOut();
     setProfile(null);
   };
 
   return (
-    <AuthContext.Provider value={{ session, user, profile, loading, refreshProfile, signOut }}>
+    <AuthContext.Provider
+      value={{ session, user, profile, loading, refreshProfile, signOut }}
+    >
       {children}
     </AuthContext.Provider>
   );

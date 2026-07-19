@@ -3,7 +3,10 @@ import { motion } from "framer-motion";
 import { supabase } from "../../lib/supabase";
 import { useDashboard } from "../../contexts/DashboardContext";
 import { DashboardShell } from "../../components/dashboard/DashboardShell";
+import { useAuth } from "../../contexts/AuthContext";
 import type { Database } from "@workspace/types";
+
+const API_URL = import.meta.env.VITE_API_URL || "";
 
 type Subscription = Database["public"]["Tables"]["subscriptions"]["Row"];
 type Plan = Database["public"]["Enums"]["subscription_plan"];
@@ -88,6 +91,47 @@ export function SubscriptionPage() {
   const subEnds = salon?.subscription_ends_at ? new Date(salon.subscription_ends_at) : null;
   const isLifetime = licenseKey?.is_lifetime ?? false;
   const isActive = isLifetime || (subEnds ? subEnds > new Date() : trialEnds ? trialEnds > new Date() : false);
+  const [upgradeLoading, setUpgradeLoading] = useState<string | null>(null);
+  const [upgradeError, setUpgradeError] = useState<string | null>(null);
+  const { user } = useAuth();
+
+  const handleUpgrade = async (planId: Plan) => {
+    setUpgradeError(null);
+    setUpgradeLoading(planId);
+    try {
+      const selectedPlan = PLANS.find(p => p.id === planId);
+      if (!selectedPlan) throw new Error("Invalid plan");
+
+      const price = billing === "monthly" ? selectedPlan.priceMonthly : selectedPlan.priceYearly;
+      const origin = window.location.origin;
+
+      const resp = await fetch(`${API_URL}/api/chargily/checkout`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          plan: planId,
+          billing_cycle: billing,
+          amount: price,
+          customerEmail: user?.email || "",
+          salon_id: salonId,
+          successUrl: `${origin}/dashboard/subscription?status=success&plan=${planId}`,
+          failureUrl: `${origin}/dashboard/subscription?status=failed`,
+        }),
+      });
+
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || "Checkout failed");
+      if (data.checkout_url) {
+        window.location.href = data.checkout_url;
+      } else {
+        throw new Error("No checkout URL received");
+      }
+    } catch (err: any) {
+      setUpgradeError(err.message || "فشل في إنشاء جلسة الدفع");
+    } finally {
+      setUpgradeLoading(null);
+    }
+  };
 
   const expiryDate = currentPlan !== "trial" ? subEnds : trialEnds;
   const daysLeft = expiryDate && !isLifetime ? daysRemaining(expiryDate) : null;
@@ -268,17 +312,22 @@ export function SubscriptionPage() {
                   </div>
                 ) : (
                   <button
+                    disabled={upgradeLoading === plan.id}
                     style={{
-                      width: "100%", padding: "11px", borderRadius: "10px", cursor: "pointer",
+                      width: "100%", padding: "11px", borderRadius: "10px", cursor: upgradeLoading === plan.id ? "not-allowed" : "pointer",
                       background: plan.recommended ? "linear-gradient(135deg, var(--gold-light), var(--gold))" : "rgba(201,152,42,0.1)",
                       border: plan.recommended ? "none" : "1px solid rgba(201,152,42,0.25)",
                       color: plan.recommended ? "#1A1A24" : "var(--gold)",
                       fontWeight: 700, fontFamily: "inherit", fontSize: "0.88rem",
+                      opacity: upgradeLoading === plan.id ? 0.6 : 1,
                     }}
-                    onClick={() => alert("سيتم ربط Chargily Pay قريباً لإتمام عملية الدفع")}
+                    onClick={() => handleUpgrade(plan.id)}
                   >
-                    {currentPlan === "trial" ? "اشترك الآن" : "ترقية"}
+                    {upgradeLoading === plan.id ? "جارٍ التحويل..." : currentPlan === "trial" ? "اشترك الآن" : "ترقية"}
                   </button>
+                )}
+                {upgradeError && plan.id === upgradeLoading && (
+                  <p style={{ color: "#f87171", fontSize: "0.75rem", marginTop: "6px", textAlign: "center" }}>{upgradeError}</p>
                 )}
               </motion.div>
             );

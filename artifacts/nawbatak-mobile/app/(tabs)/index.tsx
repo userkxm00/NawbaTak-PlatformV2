@@ -537,6 +537,55 @@ function BarberDashboard() {
           <StatCard icon="calendar" label={t("dashboardTodayAppt")} value={todayApptCount} color={COLORS.info} />
         </View>
 
+        {/* Dashboard Quick Menu */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={{ gap: 10, paddingVertical: 2 }}
+        >
+          {([
+            { icon: "analytics" as const, label: t("menuAnalytics"), route: "/dashboard/analytics", color: COLORS.gold },
+            { icon: "cut" as const, label: t("menuServices"), route: "/dashboard/services", color: "#60A5FA" },
+            { icon: "star" as const, label: t("menuReviews"), route: "/dashboard/reviews", color: "#FB923C" },
+            { icon: "calendar" as const, label: t("menuAppointments"), route: "/dashboard/appointments", color: "#4ADE80" },
+            { icon: "people" as const, label: t("menuStaff"), route: "/dashboard/staff", color: "#A78BFA" },
+            { icon: "diamond" as const, label: t("menuSubscription"), route: "/dashboard/subscription", color: "#F472B6" },
+          ] as const).map((item) => (
+            <TouchableOpacity
+              key={item.route}
+              style={{
+                alignItems: "center",
+                gap: 6,
+                backgroundColor: COLORS.surface,
+                borderRadius: 14,
+                borderWidth: 1,
+                borderColor: COLORS.border,
+                paddingVertical: 12,
+                paddingHorizontal: 16,
+                minWidth: 80,
+              }}
+              onPress={() => router.push(item.route as any)}
+              activeOpacity={0.8}
+            >
+              <View style={{
+                width: 36, height: 36, borderRadius: 18,
+                backgroundColor: `${item.color}20`,
+                alignItems: "center", justifyContent: "center",
+              }}>
+                <Ionicons name={item.icon} size={18} color={item.color} />
+              </View>
+              <Text style={{
+                fontFamily: "Tajawal_500Medium",
+                fontSize: 11,
+                color: COLORS.textSecondary,
+                textAlign: "center",
+              }}>
+                {item.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+
         <View style={dashStyles.section}>
           <View style={dashStyles.sectionHeader}>
             <Ionicons name="people" size={16} color={COLORS.gold} />

@@ -196,6 +196,8 @@ export type Database = {
           full_name: string | null
           id: string
           language: Database["public"]["Enums"]["language_code"]
+          loyalty_points: number
+          onboarded: boolean
           phone: string | null
           role: Database["public"]["Enums"]["user_role"]
         }
@@ -205,6 +207,8 @@ export type Database = {
           full_name?: string | null
           id: string
           language?: Database["public"]["Enums"]["language_code"]
+          loyalty_points?: number
+          onboarded?: boolean
           phone?: string | null
           role?: Database["public"]["Enums"]["user_role"]
         }
@@ -214,6 +218,8 @@ export type Database = {
           full_name?: string | null
           id?: string
           language?: Database["public"]["Enums"]["language_code"]
+          loyalty_points?: number
+          onboarded?: boolean
           phone?: string | null
           role?: Database["public"]["Enums"]["user_role"]
         }
@@ -347,9 +353,214 @@ export type Database = {
           },
         ]
       }
+      license_keys: {
+        Row: {
+          id: string
+          key: string
+          plan: string
+          duration_days: number | null
+          is_lifetime: boolean
+          max_uses: number
+          used_count: number
+          notes: string | null
+          created_by: string | null
+          payment_id: string | null
+          is_active: boolean
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          key: string
+          plan?: string
+          duration_days?: number | null
+          is_lifetime?: boolean
+          max_uses?: number
+          used_count?: number
+          notes?: string | null
+          created_by?: string | null
+          payment_id?: string | null
+          is_active?: boolean
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          key?: string
+          plan?: string
+          duration_days?: number | null
+          is_lifetime?: boolean
+          max_uses?: number
+          used_count?: number
+          notes?: string | null
+          created_by?: string | null
+          payment_id?: string | null
+          is_active?: boolean
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "license_keys_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      push_tokens: {
+        Row: {
+          id: string
+          user_id: string
+          expo_token: string
+          platform: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          expo_token: string
+          platform?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          user_id?: string
+          expo_token?: string
+          platform?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "push_tokens_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      salon_creation_errors: {
+        Row: {
+          id: string
+          error_code: string | null
+          error_msg: string | null
+          name_hash: string
+          attempt: number
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          error_code?: string | null
+          error_msg?: string | null
+          name_hash: string
+          attempt?: number
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          error_code?: string | null
+          error_msg?: string | null
+          name_hash?: string
+          attempt?: number
+          created_at?: string
+        }
+        Relationships: []
+      }
+      products: {
+        Row: {
+          id: string
+          salon_id: string
+          name: string
+          name_ar: string | null
+          price: number
+          stock: number
+          photo_url: string | null
+          category: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          salon_id: string
+          name: string
+          name_ar?: string | null
+          price?: number
+          stock?: number
+          photo_url?: string | null
+          category?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          salon_id?: string
+          name?: string
+          name_ar?: string | null
+          price?: number
+          stock?: number
+          photo_url?: string | null
+          category?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "products_salon_id_fkey"
+            columns: ["salon_id"]
+            isOneToOne: false
+            referencedRelation: "salons"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sales: {
+        Row: {
+          id: string
+          salon_id: string
+          customer_id: string | null
+          items: Json
+          total_amount: number
+          payment_method: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          salon_id: string
+          customer_id?: string | null
+          items?: Json
+          total_amount?: number
+          payment_method?: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          salon_id?: string
+          customer_id?: string | null
+          items?: Json
+          total_amount?: number
+          payment_method?: string
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sales_salon_id_fkey"
+            columns: ["salon_id"]
+            isOneToOne: false
+            referencedRelation: "salons"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sales_customer_id_fkey"
+            columns: ["customer_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       salons: {
         Row: {
           address: string | null
+          baladiya: string | null
           city: string | null
           cover_image: string | null
           created_at: string
@@ -357,13 +568,16 @@ export type Database = {
           id: string
           is_active: boolean
           lat: number | null
-          license_key_id: string | null
           lng: number | null
+          license_key_id: string | null
+          loyalty_enabled: boolean
           name: string
           name_ar: string | null
           name_fr: string | null
           owner_id: string
           photos: string[] | null
+          points_for_free_haircut: number
+          points_per_service: number
           rating: number
           slug: string
           subscription_ends_at: string | null
@@ -375,6 +589,7 @@ export type Database = {
         }
         Insert: {
           address?: string | null
+          baladiya?: string | null
           city?: string | null
           cover_image?: string | null
           created_at?: string
@@ -382,13 +597,16 @@ export type Database = {
           id?: string
           is_active?: boolean
           lat?: number | null
-          license_key_id?: string | null
           lng?: number | null
+          license_key_id?: string | null
+          loyalty_enabled?: boolean
           name: string
           name_ar?: string | null
           name_fr?: string | null
           owner_id: string
           photos?: string[] | null
+          points_for_free_haircut?: number
+          points_per_service?: number
           rating?: number
           slug: string
           subscription_ends_at?: string | null
@@ -400,6 +618,7 @@ export type Database = {
         }
         Update: {
           address?: string | null
+          baladiya?: string | null
           city?: string | null
           cover_image?: string | null
           created_at?: string
@@ -407,13 +626,16 @@ export type Database = {
           id?: string
           is_active?: boolean
           lat?: number | null
-          license_key_id?: string | null
           lng?: number | null
+          license_key_id?: string | null
+          loyalty_enabled?: boolean
           name?: string
           name_ar?: string | null
           name_fr?: string | null
           owner_id?: string
           photos?: string[] | null
+          points_for_free_haircut?: number
+          points_per_service?: number
           rating?: number
           slug?: string
           subscription_ends_at?: string | null
@@ -558,6 +780,7 @@ export type Database = {
       is_salon_owner: { Args: { salon_uuid: string }; Returns: boolean }
       promote_self_to_barber: { Args: Record<PropertyKey, never>; Returns: void }
       advance_queue: { Args: { p_salon_id: string; p_current_id: string }; Returns: void }
+      apply_license_to_salon: { Args: { p_salon_id: string; p_key: string }; Returns: Json }
     }
     Enums: {
       appointment_status:
@@ -730,3 +953,17 @@ export const Constants = {
     },
   },
 } as const
+
+
+export type Profile = Database["public"]["Tables"]["profiles"]["Row"];
+export type Salon = Database["public"]["Tables"]["salons"]["Row"];
+export type Service = Database["public"]["Tables"]["services"]["Row"];
+export type Barber = Database["public"]["Tables"]["barbers"]["Row"];
+export type QueueEntry = Database["public"]["Tables"]["queue_entries"]["Row"];
+export type Appointment = Database["public"]["Tables"]["appointments"]["Row"];
+export type Notification = Database["public"]["Tables"]["notifications"]["Row"];
+export type Review = Database["public"]["Tables"]["reviews"]["Row"];
+export type LicenseKey = Database["public"]["Tables"]["license_keys"]["Row"];
+export type PushToken = Database["public"]["Tables"]["push_tokens"]["Row"];
+export type Product = Database["public"]["Tables"]["products"]["Row"];
+export type Sale = Database["public"]["Tables"]["sales"]["Row"];

@@ -52,6 +52,7 @@ export function CustomerLoginPage() {
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [keyValidating, setKeyValidating] = useState(false);
   const [keyStatus, setKeyStatus] = useState<"idle" | "valid" | "invalid">("idle");
   const [keyPlan, setKeyPlan] = useState<string | null>(null);
@@ -120,7 +121,16 @@ export function CustomerLoginPage() {
         }
       }
 
-      const { data, error: err } = await supabase.auth.signUp({ email: email.trim(), password });
+      const { data, error: err } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          data: {
+            full_name: name.trim(),
+            role: role === "barber" ? "barber" : "customer",
+          }
+        }
+      });
       if (err) { setLoading(false); setError(err.message); return; }
       if (data.user) {
         await supabase.from("profiles").upsert({
@@ -133,7 +143,10 @@ export function CustomerLoginPage() {
         if (role === "barber" && licenseKey.trim()) {
           localStorage.setItem("nawbatak_pending_license_key", licenseKey.trim().toUpperCase());
         }
-        await redirectByRole(data.user.id, navigate, returnTo);
+
+        // Show success message instead of immediate redirect
+        setSuccessMessage("تم إنشاء الحساب بنجاح! يرجى تفقد بريدك الإلكتروني لتأكيد الحساب قبل تسجيل الدخول.");
+        setMode("signin"); // Switch to signin mode so they can login after confirming
       }
       setLoading(false);
     }
@@ -209,6 +222,24 @@ export function CustomerLoginPage() {
             }}>{m === "signin" ? t("login.signIn") : t("login.signUp")}</button>
           ))}
         </div>
+
+        <AnimatePresence>
+          {successMessage && (
+            <motion.div
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: "auto" }}
+              exit={{ opacity: 0, height: 0 }}
+              style={{
+                marginBottom: "20px", padding: "14px 16px", borderRadius: "12px",
+                background: "rgba(74,222,128,0.1)", border: "1px solid #4ade80",
+                color: "#4ade80", fontSize: "0.9rem", textAlign: "center",
+                fontWeight: 600,
+              }}
+            >
+              {successMessage}
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         <AnimatePresence mode="wait">
           <motion.div key={mode}

@@ -138,6 +138,29 @@ Deno.serve(async (req: Request) => {
       result = data ?? [];
     }
 
+    else if (action === "users/auth-list") {
+      // Fetch auth user data for admin panel — email, confirmation, last sign-in
+      const { data: { users: authUsers }, error: authListErr } = await adminClient.auth.admin.listUsers({ perPage: 1000 });
+      if (authListErr) throw authListErr;
+      result = (authUsers ?? []).map((u: { id: string; email?: string; email_confirmed_at?: string | null; last_sign_in_at?: string | null; created_at?: string }) => ({
+        id: u.id,
+        email: u.email,
+        email_confirmed_at: u.email_confirmed_at,
+        last_sign_in_at: u.last_sign_in_at,
+        created_at: u.created_at,
+      }));
+    }
+
+    else if (action === "users/delete") {
+      const { id } = payload as { id: string };
+      // Delete from profiles table first
+      await adminClient.from("profiles").delete().eq("id", id);
+      // Delete auth user
+      const { error: delErr } = await adminClient.auth.admin.deleteUser(id);
+      if (delErr) throw delErr;
+      result = { ok: true };
+    }
+
     else if (action === "subscriptions/list") {
       const { data } = await adminClient.from("subscriptions")
         .select("*, salons(name_ar, name)")

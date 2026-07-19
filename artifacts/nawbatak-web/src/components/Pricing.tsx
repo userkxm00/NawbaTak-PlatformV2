@@ -1,9 +1,11 @@
 import { useTranslation } from "react-i18next";
 import { motion, useInView } from "framer-motion";
 import { useRef } from "react";
+import { useAuth } from "../contexts/AuthContext";
 
 export function Pricing({ onLoginClick }: { onLoginClick: () => void }) {
   const { t } = useTranslation();
+  const { user, loading } = useAuth();
   const ref = useRef(null);
   const inView = useInView(ref, { once: true, margin: "-100px" });
 
@@ -173,7 +175,7 @@ export function Pricing({ onLoginClick }: { onLoginClick: () => void }) {
                   fontWeight: 700, borderRadius: "10px",
                 }}
               >
-                {plan.cta}
+                {user && !loading ? t("nav.dashboard") : plan.cta}
               </button>
             </motion.div>
           ))}

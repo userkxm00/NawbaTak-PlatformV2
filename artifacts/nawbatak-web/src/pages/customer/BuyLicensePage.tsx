@@ -63,14 +63,14 @@ export function BuyLicensePage() {
       .then(({ data }) => {
         if (!data) return;
         data.forEach(row => {
-          if (row.key === "pricing" && row.value) setPricing(row.value as PricingConfig);
-          if (row.key === "contacts" && row.value) setContacts(row.value as { telegram?: string; whatsapp?: string; instagram?: string });
+          if (row.key === "pricing" && row.value) setPricing(row.value as unknown as PricingConfig);
+          if (row.key === "contacts" && row.value) setContacts(row.value as unknown as { telegram?: string; whatsapp?: string; instagram?: string });
           if (row.key === "gift_key") {
-            const g = row.value as GiftKeyConfig;
+            const g = row.value as unknown as GiftKeyConfig;
             if (g?.enabled && g.key) setGiftKey(g);
           }
         });
-      }).catch(() => {});
+      }).then(undefined, () => {});
   }, []);
 
   useEffect(() => {
@@ -83,7 +83,7 @@ export function BuyLicensePage() {
       if (cancelled) return;
       setKeyLoading(true);
       try {
-        const resp = await fetch(`${API_URL}/api-server/api/chargily/license?checkout_id=${encodeURIComponent(checkoutId)}`);
+        const resp = await fetch(`${API_URL}/api/chargily/license?checkout_id=${encodeURIComponent(checkoutId)}`);
         if (!cancelled && resp.ok) {
           const data = await resp.json() as { key?: string };
           if (data.key) {
@@ -123,7 +123,7 @@ export function BuyLicensePage() {
     setError(null);
     try {
       const origin = window.location.origin + (import.meta.env.BASE_URL || "").replace(/\/$/, "");
-      const resp = await fetch(`${API_URL}/api-server/api/chargily/checkout`, {
+      const resp = await fetch(`${API_URL}/api/chargily/checkout`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

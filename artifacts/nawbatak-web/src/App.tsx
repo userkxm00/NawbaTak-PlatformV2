@@ -31,6 +31,8 @@ import { AnalyticsPage } from "./pages/dashboard/AnalyticsPage";
 import { ServicesPage } from "./pages/dashboard/ServicesPage";
 import { ReviewsPage } from "./pages/dashboard/ReviewsPage";
 import { SalonSettingsPage } from "./pages/dashboard/SalonSettingsPage";
+import { StaffPage } from "./pages/dashboard/StaffPage";
+import { InventoryPage } from "./pages/dashboard/InventoryPage";
 import { SubscriptionPage } from "./pages/dashboard/SubscriptionPage";
 import { OnboardingPageWithProvider } from "./pages/dashboard/OnboardingPage";
 import { AdminOverviewPage } from "./pages/admin/AdminOverviewPage";
@@ -277,6 +279,16 @@ function AnimatedRoutes() {
         <Route path="/dashboard/settings">
           <PageTransition>
             <DashboardRoute><SalonSettingsPage /></DashboardRoute>
+          </PageTransition>
+        </Route>
+        <Route path="/dashboard/inventory">
+          <PageTransition>
+            <DashboardRoute><InventoryPage /></DashboardRoute>
+          </PageTransition>
+        </Route>
+        <Route path="/dashboard/staff">
+          <PageTransition>
+            <DashboardRoute><StaffPage /></DashboardRoute>
           </PageTransition>
         </Route>
         <Route path="/dashboard/subscription">

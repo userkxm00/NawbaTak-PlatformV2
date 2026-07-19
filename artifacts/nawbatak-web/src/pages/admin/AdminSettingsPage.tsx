@@ -46,7 +46,7 @@ async function loadSetting<T>(key: string): Promise<T | null> {
 
 async function saveSetting(key: string, value: unknown): Promise<void> {
   await supabase.from("platform_settings").upsert({
-    key, value, updated_at: new Date().toISOString(),
+    key, value: value as any, updated_at: new Date().toISOString(),
   }, { onConflict: "key" });
 }
 
@@ -62,6 +62,14 @@ export function AdminSettingsPage() {
   const [savedContacts, setSavedContacts] = useState(false);
   const [savedGift, setSavedGift] = useState(false);
   const [errorPricing, setErrorPricing] = useState<string | null>(null);
+  // Admin account
+  const [newEmail, setNewEmail] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [savingAccount, setSavingAccount] = useState(false);
+  const [savedAccount, setSavedAccount] = useState(false);
+  const [errorAccount, setErrorAccount] = useState<string | null>(null);
   const [errorContacts, setErrorContacts] = useState<string | null>(null);
 
   useEffect(() => {
@@ -100,6 +108,25 @@ export function AdminSettingsPage() {
     await saveSetting("gift_key", gift);
     setSavedGift(true);
     setSavingGift(false);
+  };
+
+  const handleSaveAccount = async () => {
+    setSavingAccount(true); setErrorAccount(null); setSavedAccount(false);
+    try {
+      const updates: Record<string, string> = {};
+      if (newEmail.trim()) updates.email = newEmail.trim();
+      if (newPassword) {
+        if (newPassword.length < 8) { setErrorAccount("كلمة السر يجب أن تكون 8 أحرف على الأقل"); setSavingAccount(false); return; }
+        if (newPassword !== confirmPassword) { setErrorAccount("كلمة السر غير متطابقة"); setSavingAccount(false); return; }
+        updates.password = newPassword;
+      }
+      if (Object.keys(updates).length === 0) { setErrorAccount("لم تقم بأي تغيير"); setSavingAccount(false); return; }
+      const { error } = await supabase.auth.updateUser(updates);
+      if (error) throw error;
+      setSavedAccount(true);
+      setNewEmail(""); setCurrentPassword(""); setNewPassword(""); setConfirmPassword("");
+    } catch (e: any) { setErrorAccount(e?.message || "فشل التحديث"); }
+    setSavingAccount(false);
   };
 
   if (loading) return (
@@ -305,6 +332,64 @@ export function AdminSettingsPage() {
           </motion.div>
           {savedGift && savedBanner("تم حفظ مفتاح الهدية بنجاح")}
           {saveBtn(handleSaveGift, savingGift, "💾 حفظ مفتاح الهدية")}
+        </section>
+
+        {/* ── Admin Account ───────────────────────── */}
+        <section style={{ display: "flex", flexDirection: "column", gap: "16px" }}>
+          <h2 style={{ fontSize: "1.1rem", fontWeight: 700, color: "var(--text-primary)", margin: 0, borderBottom: "1px solid var(--border-subtle)", paddingBottom: "10px" }}>
+            🔐 حساب الأدمن
+          </h2>
+          <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", margin: 0 }}>
+            تغيير البريد الإلكتروني أو كلمة السر الخاصة بحساب المدير
+          </p>
+          <motion.div className="glass-card" style={{ padding: "24px", display: "flex", flexDirection: "column", gap: "16px" }}
+            initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}>
+            <div>
+              <label style={{ display: "flex", alignItems: "center", gap: "6px", color: "var(--text-muted)", fontSize: "0.82rem", marginBottom: "6px" }}>
+                📧 البريد الإلكتروني الجديد
+              </label>
+              <input
+                type="email" dir="ltr" value={newEmail}
+                onChange={e => { setNewEmail(e.target.value); setSavedAccount(false); }}
+                placeholder="admin@example.com (اتركه فارغاً إذا لا تريد التغيير)"
+                style={inputStyle}
+                onFocus={e => { e.currentTarget.style.borderColor = "var(--border-gold)"; }}
+                onBlur={e => { e.currentTarget.style.borderColor = "var(--border-subtle)"; }}
+              />
+            </div>
+            <div style={{ borderTop: "1px solid var(--border-subtle)", paddingTop: "16px" }}>
+              <label style={{ display: "flex", alignItems: "center", gap: "6px", color: "var(--text-muted)", fontSize: "0.82rem", marginBottom: "6px" }}>
+                🔑 كلمة السر الجديدة
+              </label>
+              <input
+                type="password" dir="ltr" value={newPassword}
+                onChange={e => { setNewPassword(e.target.value); setSavedAccount(false); }}
+                placeholder="8 أحرف على الأقل (اتركه فارغاً إذا لا تريد التغيير)"
+                style={inputStyle}
+                onFocus={e => { e.currentTarget.style.borderColor = "var(--border-gold)"; }}
+                onBlur={e => { e.currentTarget.style.borderColor = "var(--border-subtle)"; }}
+              />
+            </div>
+            <div>
+              <label style={{ display: "flex", alignItems: "center", gap: "6px", color: "var(--text-muted)", fontSize: "0.82rem", marginBottom: "6px" }}>
+                🔑 تأكيد كلمة السر
+              </label>
+              <input
+                type="password" dir="ltr" value={confirmPassword}
+                onChange={e => { setConfirmPassword(e.target.value); setSavedAccount(false); }}
+                placeholder="أعد كتابة كلمة السر"
+                style={inputStyle}
+                onFocus={e => { e.currentTarget.style.borderColor = "var(--border-gold)"; }}
+                onBlur={e => { e.currentTarget.style.borderColor = "var(--border-subtle)"; }}
+              />
+              {newPassword && confirmPassword && newPassword !== confirmPassword && (
+                <p style={{ color: "#f87171", fontSize: "0.78rem", margin: "4px 0 0" }}>⚠️ كلمة السر غير متطابقة</p>
+              )}
+            </div>
+          </motion.div>
+          {errorAccount && <div style={{ padding: "12px", borderRadius: "10px", background: "rgba(248,113,113,0.1)", border: "1px solid rgba(248,113,113,0.3)", color: "#f87171", fontSize: "0.9rem" }}>❌ {errorAccount}</div>}
+          {savedAccount && savedBanner("تم تحديث حساب الأدمن بنجاح")}
+          {saveBtn(handleSaveAccount, savingAccount, "💾 حفظ تغييرات الحساب")}
         </section>
       </div>
     </AdminShell>

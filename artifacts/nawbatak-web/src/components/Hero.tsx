@@ -1,5 +1,6 @@
 import { useTranslation } from "react-i18next";
 import { motion, type Variants } from "framer-motion";
+import { useAuth } from "../contexts/AuthContext";
 
 const particles = Array.from({ length: 20 }, (_, i) => ({
   id: i,
@@ -21,6 +22,7 @@ const wordVariants: Variants = {
 
 export function Hero({ onLoginClick, onBarberClick }: { onLoginClick: () => void; onBarberClick?: () => void }) {
   const { t, i18n } = useTranslation();
+  const { user, loading } = useAuth();
   const isRTL = i18n.language === "ar";
 
   const scrollTo = (id: string) => {
@@ -145,7 +147,7 @@ export function Hero({ onLoginClick, onBarberClick }: { onLoginClick: () => void
             onClick={onBarberClick ?? onLoginClick}
             style={{ padding: "14px 32px", fontSize: "1rem", borderRadius: "12px", fontWeight: 700 }}
           >
-            ✂ {t("hero.ctaBarber")}
+            {user && !loading ? `🚀 ${t("nav.dashboard")}` : `✂ ${t("hero.ctaBarber")}`}
           </button>
           <button
             className="outline-btn"

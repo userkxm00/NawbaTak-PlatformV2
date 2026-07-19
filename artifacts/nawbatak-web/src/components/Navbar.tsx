@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useTranslation } from "react-i18next";
+import { useAuth } from "../contexts/AuthContext";
 
 const langs = [
   { code: "ar", label: "ع", name: "العربية" },
@@ -14,6 +15,7 @@ interface NavbarProps {
 
 export function Navbar({ onLoginClick }: NavbarProps) {
   const { t, i18n } = useTranslation();
+  const { user, loading } = useAuth();
   const [scrolled, setScrolled] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -165,7 +167,7 @@ export function Navbar({ onLoginClick }: NavbarProps) {
           className="gold-btn"
           style={{ padding: "8px 20px", fontSize: "0.9rem", borderRadius: "8px" }}
         >
-          {t("nav.login")}
+          {user && !loading ? t("nav.dashboard") : t("nav.login")}
         </button>
 
         <button
@@ -219,7 +221,7 @@ export function Navbar({ onLoginClick }: NavbarProps) {
               className="gold-btn"
               style={{ padding: "12px", fontSize: "1rem", borderRadius: "10px", marginTop: "8px" }}
             >
-              {t("nav.login")}
+              {user && !loading ? t("nav.dashboard") : t("nav.login")}
             </button>
           </motion.div>
         )}

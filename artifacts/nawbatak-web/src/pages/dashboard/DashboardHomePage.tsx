@@ -35,10 +35,28 @@ function StatCard({ icon, label, value, color }: { icon: string; label: string; 
 }
 
 export function DashboardHomePage() {
-  const { salonId } = useDashboard();
+  const { salonId, salon, refetchSalon } = useDashboard();
   const [stats, setStats] = useState<Stats>({ customersToday: 0, earningsToday: 0, avgRating: 0, avgWaitMinutes: 0 });
   const [queue, setQueue] = useState<QueueEntry[]>([]);
   const [appointments, setAppointments] = useState<(Database["public"]["Tables"]["appointments"]["Row"] & { services?: { name_ar: string } | null; profiles?: { full_name: string | null } | null })[]>([]);
+  const [toggling, setToggling] = useState(false);
+
+  const toggleOpenStatus = async () => {
+    if (!salonId || !salon) return;
+    setToggling(true);
+    try {
+      const { error } = await supabase
+        .from("salons")
+        .update({ is_open_manual: !salon.is_open_manual })
+        .eq("id", salonId);
+      if (error) throw error;
+      await refetchSalon();
+    } catch (err) {
+      console.error("Failed to toggle open status", err);
+    } finally {
+      setToggling(false);
+    }
+  };
 
   const fetchStats = useCallback(async () => {
     if (!salonId) return;
@@ -101,17 +119,42 @@ export function DashboardHomePage() {
     done: "#a78bfa",
   };
 
+  const isOpen = salon?.is_open_manual ?? true;
+
   return (
     <DashboardShell>
       <div style={{ maxWidth: "1200px", margin: "0 auto" }}>
-        <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}>
-          <h1 style={{ fontSize: "1.5rem", fontWeight: 800, color: "var(--gold)", marginBottom: "4px" }}>
-            مرحباً 👋
-          </h1>
-          <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", marginBottom: "24px" }}>
-            {new Date().toLocaleDateString("ar-DZ", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}
-          </p>
-        </motion.div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: "24px" }}>
+          <motion.div initial={{ opacity: 0, y: -10 }} animate={{ opacity: 1, y: 0 }}>
+            <h1 style={{ fontSize: "1.5rem", fontWeight: 800, color: "var(--gold)", marginBottom: "4px" }}>
+              مرحباً 👋
+            </h1>
+            <p style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>
+              {new Date().toLocaleDateString("ar-DZ", { weekday: "long", year: "numeric", month: "long", day: "numeric" })}
+            </p>
+          </motion.div>
+
+          <motion.button
+            whileTap={{ scale: 0.95 }}
+            onClick={toggleOpenStatus}
+            disabled={toggling}
+            style={{
+              padding: "10px 20px", borderRadius: "12px", border: "none", cursor: "pointer",
+              background: isOpen ? "rgba(74,222,128,0.15)" : "rgba(248,113,113,0.15)",
+              border: `1px solid ${isOpen ? "rgba(74,222,128,0.3)" : "rgba(248,113,113,0.3)"}`,
+              color: isOpen ? "#4ade80" : "#f87171",
+              display: "flex", alignItems: "center", gap: "8px", fontWeight: 700,
+              fontFamily: "inherit", transition: "all 0.2s"
+            }}
+          >
+            <span style={{ 
+              width: "10px", height: "10px", borderRadius: "50%", 
+              background: isOpen ? "#4ade80" : "#f87171",
+              boxShadow: `0 0 10px ${isOpen ? "#4ade80" : "#f87171"}`
+            }} />
+            {isOpen ? "الصالون مفتوح" : "الصالون مغلق"}
+          </motion.button>
+        </div>
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: "16px", marginBottom: "28px" }}>
           <StatCard icon="👤" label="عملاء اليوم" value={stats.customersToday} color="var(--gold)" />

@@ -16,6 +16,8 @@ const NAV_ITEMS: NavItem[] = [
   { path: "/dashboard/appointments", icon: "📅", label: "المواعيد" },
   { path: "/dashboard/analytics", icon: "📊", label: "التحليلات" },
   { path: "/dashboard/services", icon: "✂️", label: "الخدمات" },
+  { path: "/dashboard/staff", icon: "👨‍👨‍👦", label: "إدارة الطاقم" },
+  { path: "/dashboard/inventory", icon: "🛍️", label: "المتجر والمخزون" },
   { path: "/dashboard/reviews", icon: "⭐", label: "التقييمات" },
   { path: "/dashboard/settings", icon: "⚙️", label: "إعدادات الصالون" },
   { path: "/dashboard/subscription", icon: "💎", label: "الاشتراك" },
